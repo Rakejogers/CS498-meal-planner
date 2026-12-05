@@ -5,6 +5,8 @@ import {
   ArrowRight,
   Ban,
   CalendarDays,
+  ChefHat,
+  Globe,
   Heart,
   Loader2,
   Salad,
@@ -96,6 +98,22 @@ const STEPS: Step[] = [
     eyebrow: "Favorites",
     title: "What do you love to eat?",
     intro: "Ingredients and dishes you're always happy to see on the table.",
+  },
+  {
+    field: "cuisines",
+    icon: Globe,
+    tile: "bg-sky-soft text-sky-ink",
+    eyebrow: "Cuisines",
+    title: "Which cuisines do you love?",
+    intro: "We'll cook these more often, and still mix in others so the week stays fresh.",
+  },
+  {
+    field: "cookingStyle",
+    icon: ChefHat,
+    tile: "bg-tomato-soft text-tomato-ink",
+    eyebrow: "Your kitchen",
+    title: "How do you like to cook?",
+    intro: "How adventurous dinners should be, and how long you want to spend on a weeknight.",
   },
 ];
 

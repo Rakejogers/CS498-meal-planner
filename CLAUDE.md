@@ -42,6 +42,8 @@ npm run db:reset && npm run db:types && npm run test:db   # after any migration
 
 **Domain rules worth knowing:** food names are normalized (trim, lowercase, collapse spaces), and a food can be in only one list, with the stricter list winning (cannot eat > dislikes > likes). Household size is 1–12, matching a DB check constraint. Planned principle: AI suggests meals, while quantities and grocery math are pure, unit-tested functions in `lib/<area>.ts`, and model output is validated with zod. External services go in `lib/<service>/` starting with `import "server-only"`.
 
+**Meal variety and feedback:** `lib/meal-variety.ts` picks each dinner's cuisine and style in code (weighted by favorite cuisines, last week's cuisines, and adventurousness) and caps a protein at two dinners; the model only writes the recipe for each theme. `meal_ratings` and `meal_swaps` key on the dinner title, not a `planned_meals` row, because replanning a week deletes its rows. Loved dinners come back once they're out of the last three weeks.
+
 ## Testing notes
 
 - In Playwright, import `test` from `e2e/fixtures.ts` to get a fresh signed-up `user` that has already skipped onboarding. Use `createAccount` to stop at onboarding instead. Query by role or label.

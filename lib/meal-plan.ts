@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_HOUSEHOLD_SIZE, MAX_MEALS_PER_WEEK, MIN_HOUSEHOLD_SIZE } from "@/lib/household";
+import { PROTEINS, type Protein } from "@/lib/meal-variety";
 import { normalizeFood, type DietaryRestriction, type FoodPreferences } from "@/lib/preferences";
 
 // Weekly meal plans: the shape a generated plan must have and the checks it
@@ -72,14 +73,22 @@ export const mealSchema = z.object({
   steps: z.array(z.string().min(1).max(500)).min(1).max(20),
 });
 
+// A meal as the model returns it: the recipe plus its main protein, which
+// lib/meal-variety.ts uses to keep the week varied. The protein isn't saved.
+const generatedMealSchema = mealSchema.extend({ mainProtein: z.enum(PROTEINS) });
+
 // What the model returns. It can be asked for fewer meals than a full week
 // (replacements, swaps), so the week's minimum is checked after filtering.
 export const generatedPlanSchema = z.object({
-  meals: z.array(mealSchema).min(1).max(MAX_MEALS_PER_WEEK),
+  meals: z.array(generatedMealSchema).min(1).max(MAX_MEALS_PER_WEEK),
 });
 
 export type Ingredient = z.infer<typeof ingredientSchema>;
 export type Meal = z.infer<typeof mealSchema>;
+export type GeneratedMeal = z.infer<typeof generatedMealSchema>;
+
+/** What a saved dinner records about how it was planned. Null on older plans. */
+export type MealTags = { cuisine: string | null; mainProtein: Protein | null };
 
 // Foods that hide behind a broader name. Saying "shellfish" has to rule out
 // shrimp too, since a recipe will list "shrimp", not "shellfish".
@@ -161,14 +170,14 @@ export function blockedFoods(preferences: SafetyPreferences) {
  * followed the can't-eat list; callers replace or drop what comes back in
  * `removed`.
  */
-export function removeUnsafeMeals(meals: Meal[], preferences: SafetyPreferences) {
+export function removeUnsafeMeals<T extends Meal>(meals: T[], preferences: SafetyPreferences) {
   const blocked = blockedFoods(preferences);
-  const uses = (meal: Meal, food: string) =>
+  const uses = (meal: T, food: string) =>
     mentions(meal.title, food) ||
     meal.ingredients.some((ingredient) => mentions(ingredient.name, food));
 
-  const safe: Meal[] = [];
-  const removed: { meal: Meal; food: string }[] = [];
+  const safe: T[] = [];
+  const removed: { meal: T; food: string }[] = [];
   for (const meal of meals) {
     const food = blocked.find((blockedFood) => uses(meal, blockedFood));
     if (food) removed.push({ meal, food });
@@ -183,6 +192,13 @@ export const PLAN_TIME_ZONE = "America/New_York";
 /** The calendar date (YYYY-MM-DD) at `now` in `timeZone`, not on the server's clock. */
 export function localDate(now: Date, timeZone = PLAN_TIME_ZONE) {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
+}
+
+/** The date (YYYY-MM-DD) `days` days after `date`; negative goes back. */
+export function addDays(date: string, days: number) {
+  const result = new Date(`${date}T00:00:00Z`);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
 }
 
 /** The Monday of the week `today` (YYYY-MM-DD) falls in. */

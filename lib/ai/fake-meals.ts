@@ -1,3 +1,4 @@
+import { PROTEINS } from "@/lib/meal-variety";
 import type { GenerateMeals } from "./plan-week";
 
 /**
@@ -11,6 +12,8 @@ export const fakeMeals: GenerateMeals = async ({ dinners, householdSize, avoid =
     summary: "A dinner for tests.",
     totalMinutes: 30,
     servings: householdSize,
+    // A different protein each, so the variety check keeps every dinner.
+    mainProtein: PROTEINS[(avoid.length + index) % PROTEINS.length],
     ingredients: [
       { name: "rice", quantity: 1, unit: "cup", aisle: "pantry" },
       { name: "black beans", quantity: 1, unit: "can", aisle: "pantry" },

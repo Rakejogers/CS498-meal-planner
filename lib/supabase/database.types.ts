@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "food_preferences": {
                   Row: {
-                    "cannot_eat": (string)[],"created_at": string,"dietary_restrictions": (string)[],"dislikes": (string)[],"likes": (string)[],"updated_at": string,"user_id": string
+                    "adventurousness": string,"cannot_eat": (string)[],"created_at": string,"cuisines": (string)[],"dietary_restrictions": (string)[],"dislikes": (string)[],"likes": (string)[],"updated_at": string,"user_id": string,"weeknight_minutes": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "cannot_eat"?: (string)[],"created_at"?: string,"dietary_restrictions"?: (string)[],"dislikes"?: (string)[],"likes"?: (string)[],"updated_at"?: string,"user_id": string
+                    "adventurousness"?: string,"cannot_eat"?: (string)[],"created_at"?: string,"cuisines"?: (string)[],"dietary_restrictions"?: (string)[],"dislikes"?: (string)[],"likes"?: (string)[],"updated_at"?: string,"user_id": string,"weeknight_minutes"?: number
                   }
                   Update: {
-                    "cannot_eat"?: (string)[],"created_at"?: string,"dietary_restrictions"?: (string)[],"dislikes"?: (string)[],"likes"?: (string)[],"updated_at"?: string,"user_id"?: string
+                    "adventurousness"?: string,"cannot_eat"?: (string)[],"created_at"?: string,"cuisines"?: (string)[],"dietary_restrictions"?: (string)[],"dislikes"?: (string)[],"likes"?: (string)[],"updated_at"?: string,"user_id"?: string,"weeknight_minutes"?: number
                   }
                   Relationships: [
                     
@@ -47,6 +47,34 @@ export type Database = {
                   }
                   Update: {
                     "created_at"?: string,"id"?: string,"updated_at"?: string,"user_id"?: string,"week_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"meal_ratings": {
+                  Row: {
+                    "cuisine": string | null,"rated_at": string,"rating": string,"title": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cuisine"?: string | null,"rated_at"?: string,"rating": string,"title": string,"user_id": string
+                  }
+                  Update: {
+                    "cuisine"?: string | null,"rated_at"?: string,"rating"?: string,"title"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"meal_swaps": {
+                  Row: {
+                    "id": string,"reason": string,"swapped_at": string,"title": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"reason": string,"swapped_at"?: string,"title": string,"user_id": string
+                  }
+                  Update: {
+                    "id"?: string,"reason"?: string,"swapped_at"?: string,"title"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -67,14 +95,14 @@ export type Database = {
                   ]
                 },"planned_meals": {
                   Row: {
-                    "cooked_at": string | null,"created_at": string,"id": string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights": number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
+                    "cooked_at": string | null,"created_at": string,"cuisine": string | null,"id": string,"ingredients": NonNullable<Json>,"main_protein": string | null,"meal_plan_id": string,"nights": number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cooked_at"?: string | null,"created_at"?: string,"id"?: string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights"?: number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients": NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id": string,"nights"?: number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
                   }
                   Update: {
-                    "cooked_at"?: string | null,"created_at"?: string,"id"?: string,"ingredients"?: NonNullable<Json>,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients"?: NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {

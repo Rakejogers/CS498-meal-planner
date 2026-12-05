@@ -17,7 +17,7 @@ export function cookingNights(mealsPerWeek: number, cookingDays: number) {
 }
 
 /** One dinner's quantities, multiplied for the nights that cook covers. */
-export function scaleMealQuantities(meal: Meal, nights: number): Meal {
+export function scaleMealQuantities<T extends Meal>(meal: T, nights: number): T {
   if (nights <= 1) return meal;
   return {
     ...meal,
@@ -38,7 +38,10 @@ export type DraftMeal = Meal & {
  * ingredient amounts cover every dinner that cook feeds, for the household
  * size already on the recipe. Leftover nights are not separate meals.
  */
-export function mealsForWeek(sessions: readonly Meal[], nights: readonly number[]): DraftMeal[] {
+export function mealsForWeek<T extends Meal>(
+  sessions: readonly T[],
+  nights: readonly number[],
+): (T & DraftMeal)[] {
   return sessions.map((meal, index) => {
     const count = nights[index] ?? 1;
     return {

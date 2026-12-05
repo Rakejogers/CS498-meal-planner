@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { TagInput } from "@/components/tag-input";
+import { CookingStyleField, CuisinesField } from "@/components/taste-fields";
 import { Label } from "@/components/ui/label";
 import {
   CANNOT_EAT_SUGGESTIONS,
@@ -46,8 +47,10 @@ type FoodList = "cannotEat" | "dislikes" | "likes";
 
 type DietSection = "eatingStyle" | "dietaryNeeds";
 
+type TasteSection = "cuisines" | "cookingStyle";
+
 /** One question in `FoodPreferencesFields`. */
-export type FoodPreferencesSection = DietSection | FoodList;
+export type FoodPreferencesSection = DietSection | FoodList | TasteSection;
 
 // The diet options are split across two questions so each fits on one screen.
 const DIET_SECTIONS: {
@@ -289,6 +292,34 @@ export function FoodPreferencesFields({
           </div>
         </div>
       ))}
+
+      <fieldset hidden={stepped && only !== "cuisines"} className={sectionClassName}>
+        <legend className={stepped ? "sr-only" : "text-base font-semibold"}>
+          Cuisines you love
+        </legend>
+        {!stepped && (
+          <p className="mt-0.5 mb-4 text-sm text-muted-foreground">
+            We&apos;ll cook these more often, and still mix in others.
+          </p>
+        )}
+        <div className={stepped ? undefined : CARD}>
+          <CuisinesField initial={initial.cuisines} onChange={onChange} />
+        </div>
+      </fieldset>
+
+      <fieldset hidden={stepped && only !== "cookingStyle"} className={sectionClassName}>
+        <legend className={stepped ? "sr-only" : "text-base font-semibold"}>
+          How you like to cook
+        </legend>
+        {!stepped && (
+          <p className="mt-0.5 mb-4 text-sm text-muted-foreground">
+            How adventurous dinners should be, and how long you want to spend on a weeknight.
+          </p>
+        )}
+        <div className={stepped ? undefined : CARD}>
+          <CookingStyleField initial={initial} onChange={onChange} />
+        </div>
+      </fieldset>
     </div>
   );
 }

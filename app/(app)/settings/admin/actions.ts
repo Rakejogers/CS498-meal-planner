@@ -9,6 +9,7 @@ import {
   DEFAULT_HOUSEHOLD_SIZE,
   DEFAULT_MEALS_PER_WEEK,
 } from "@/lib/household";
+import { DEFAULT_TASTE } from "@/lib/preferences";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -29,15 +30,20 @@ export async function restartOnboarding(formData: FormData) {
       cannotEat: [],
       dislikes: [],
       likes: [],
+      ...DEFAULT_TASTE,
     });
     const reset = await saveHousehold({
       householdSize: DEFAULT_HOUSEHOLD_SIZE,
       mealsPerWeek: DEFAULT_MEALS_PER_WEEK,
       cookingDays: DEFAULT_COOKING_DAYS,
     });
-    // Their meals go with the plans.
+    // Their meals go with the plans. Swaps are a log users can't delete, and
+    // the planner only reads the last few weeks of them.
     const plans = await supabase.from("meal_plans").delete().eq("user_id", user.sub);
-    if (!cleared.ok || !reset.ok || plans.error) throw new Error("Couldn't clear your answers.");
+    const ratings = await supabase.from("meal_ratings").delete().eq("user_id", user.sub);
+    if (!cleared.ok || !reset.ok || plans.error || ratings.error) {
+      throw new Error("Couldn't clear your answers.");
+    }
   }
 
   const { error } = await supabase
