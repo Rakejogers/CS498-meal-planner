@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MealPlan } from "@/lib/data";
+import type { MealRating } from "@/lib/meal-feedback";
 import { formatWeekOf } from "@/lib/meal-plan";
 import { generatePlan, type PlanFormState } from "./actions";
 import { Dinners, DinnerSkeletons } from "./dinner-cards";
@@ -15,10 +16,13 @@ import { Dinners, DinnerSkeletons } from "./dinner-cards";
  */
 export function WeekPlan({
   plan,
+  ratings,
   mealsPerWeek,
   cookingDays,
 }: {
   plan: MealPlan | null;
+  /** Ratings of the plan's dinners, by title. */
+  ratings: Partial<Record<string, MealRating>>;
   mealsPerWeek: number;
   cookingDays: number;
 }) {
@@ -91,7 +95,7 @@ export function WeekPlan({
           <DinnerSkeletons count={cookingDays} />
         </>
       ) : (
-        plan && <Dinners meals={plan.meals} />
+        plan && <Dinners meals={plan.meals} ratings={ratings} />
       )}
     </div>
   );

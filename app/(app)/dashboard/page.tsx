@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getMealPlan, getProfile } from "@/lib/data";
+import { getMealPlan, getMealRatings, getProfile } from "@/lib/data";
 import { localDate } from "@/lib/meal-plan";
 import { WeekPlan } from "./week-plan";
 
@@ -12,13 +12,19 @@ export default async function DashboardPage() {
     getProfile(),
     getMealPlan(localDate(new Date())),
   ]);
+  const ratings = await getMealRatings(plan?.meals.map((meal) => meal.title) ?? []);
 
   return (
     <div className="animate-fade-up">
       <h1 className="font-display text-4xl font-medium sm:text-5xl">
         Hi {displayName || "there"}.
       </h1>
-      <WeekPlan plan={plan} mealsPerWeek={mealsPerWeek} cookingDays={cookingDays} />
+      <WeekPlan
+        plan={plan}
+        ratings={Object.fromEntries(ratings)}
+        mealsPerWeek={mealsPerWeek}
+        cookingDays={cookingDays}
+      />
     </div>
   );
 }

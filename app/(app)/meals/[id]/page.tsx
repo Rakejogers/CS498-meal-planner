@@ -4,10 +4,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CookedMealButton } from "@/components/cooked-meal-button";
 import { MealNumber } from "@/components/meal-number";
+import { MealRating } from "@/components/meal-rating";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { getPantryItems, getPlannedMeal } from "@/lib/data";
+import { getMealRatings, getPantryItems, getPlannedMeal } from "@/lib/data";
 import { formatGroceryAmount } from "@/lib/groceries";
 import { formatWeekOf } from "@/lib/meal-plan";
 import { availablePantryNames, isPantryAvailable } from "@/lib/pantry";
@@ -23,6 +24,9 @@ export default async function MealPage({ params }: PageProps<"/meals/[id]">) {
   const id = (await params).id;
   const [meal, pantryItems] = await Promise.all([getPlannedMeal(id), getPantryItems()]);
   if (!meal) notFound();
+  const rating = meal.cookedAt
+    ? ((await getMealRatings([meal.title])).get(meal.title) ?? null)
+    : null;
   const pantry = new Set(availablePantryNames(pantryItems));
 
   return (
@@ -65,6 +69,7 @@ export default async function MealPage({ params }: PageProps<"/meals/[id]">) {
           </Badge>
           {meal.nights > 1 && <Badge tone="plum">One cook, eat it again later</Badge>}
           <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
+          {meal.cookedAt && <MealRating id={meal.id} title={meal.title} rating={rating} />}
         </div>
       </header>
 

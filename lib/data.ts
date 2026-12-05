@@ -8,6 +8,7 @@ import {
   savedIngredientsSchema,
   UNITS,
   type Meal,
+  type MealTags,
 } from "@/lib/meal-plan";
 import type { DraftMeal } from "@/lib/meal-prep";
 import {
@@ -20,7 +21,22 @@ import {
 import type { Household } from "@/lib/household";
 import type { KrogerStore } from "@/lib/kroger/stores";
 import { googleAvatarUrl } from "@/lib/auth";
-import { knownRestrictions, normalizeFood, type FoodPreferences } from "@/lib/preferences";
+import {
+  adventurousnessSchema,
+  knownCuisines,
+  knownRestrictions,
+  normalizeFood,
+  weeknightMinutesSchema,
+  type FoodPreferences,
+} from "@/lib/preferences";
+import {
+  MEAL_RATINGS,
+  swapReasonSchema,
+  type MealFeedback,
+  type MealRating,
+  type SwapReason,
+} from "@/lib/meal-feedback";
+import { PROTEINS, type Protein } from "@/lib/meal-variety";
 import { createClient } from "@/lib/supabase/server";
 
 // Data access layer: every server-side read of user data goes through here, so
@@ -97,7 +113,9 @@ export const getFoodPreferences = cache(async (): Promise<FoodPreferences> => {
 
   const { data, error } = await supabase
     .from("food_preferences")
-    .select("dietary_restrictions, cannot_eat, dislikes, likes")
+    .select(
+      "dietary_restrictions, cannot_eat, dislikes, likes, cuisines, adventurousness, weeknight_minutes",
+    )
     .eq("user_id", user.sub)
     .maybeSingle();
 
@@ -108,6 +126,10 @@ export const getFoodPreferences = cache(async (): Promise<FoodPreferences> => {
     cannotEat: data?.cannot_eat ?? [],
     dislikes: data?.dislikes ?? [],
     likes: data?.likes ?? [],
+    cuisines: knownCuisines(data?.cuisines ?? []),
+    // The database allows values the app may stop offering; those read as the default.
+    adventurousness: adventurousnessSchema.parse(data?.adventurousness),
+    weeknightMinutes: weeknightMinutesSchema.parse(data?.weeknight_minutes),
   };
 });
 
@@ -122,6 +144,9 @@ export async function saveFoodPreferences(preferences: FoodPreferences) {
     cannot_eat: preferences.cannotEat,
     dislikes: preferences.dislikes,
     likes: preferences.likes,
+    cuisines: preferences.cuisines,
+    adventurousness: preferences.adventurousness,
+    weeknight_minutes: preferences.weeknightMinutes,
   });
   if (error) console.error("saveFoodPreferences failed:", error.message);
 
@@ -307,7 +332,7 @@ export const getMealPlan = cache(async (today: string) => {
   const { data, error } = await supabase
     .from("meal_plans")
     .select(
-      "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights)",
+      "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein)",
     )
     .eq("user_id", user.sub)
     .gte("week_start", currentWeekStart(today))
@@ -330,30 +355,144 @@ export type MealPlan = NonNullable<Awaited<ReturnType<typeof getMealPlan>>>;
 
 /** How many past weeks of dinners a new plan steers away from. */
 const RECENT_WEEKS = 3;
+/** Cuisines repeat sooner than dishes: only last week's come up less. */
+const RECENT_CUISINE_WEEKS = 1;
 
 /**
- * Titles of the signed-in user's dinners from the last few weeks through any
- * plan coming up, newest week first, so a new plan doesn't repeat them.
+ * The signed-in user's dinners from the last few weeks through any plan coming
+ * up, so a new plan doesn't repeat them: their titles, newest week first, and
+ * the cuisines from last week on.
  */
-export const getRecentMealTitles = cache(async (today: string) => {
+export const getRecentMeals = cache(async (today: string) => {
   const user = await requireUser();
   const supabase = await createClient();
+  const thisWeek = currentWeekStart(today);
 
   const { data, error } = await supabase
     .from("planned_meals")
-    .select("title, meal_plans!inner (week_start, user_id)")
+    .select("title, cuisine, meal_plans!inner (week_start, user_id)")
     .eq("meal_plans.user_id", user.sub)
-    .gte("meal_plans.week_start", addDays(currentWeekStart(today), -7 * RECENT_WEEKS));
+    .gte("meal_plans.week_start", addDays(thisWeek, -7 * RECENT_WEEKS));
 
   if (error) throw new Error(error.message);
-  return [
-    ...new Set(
-      data
-        .toSorted((a, b) => b.meal_plans.week_start.localeCompare(a.meal_plans.week_start))
-        .map((meal) => meal.title),
-    ),
-  ];
+  const newestFirst = data.toSorted((a, b) =>
+    b.meal_plans.week_start.localeCompare(a.meal_plans.week_start),
+  );
+  const cuisineSince = addDays(thisWeek, -7 * RECENT_CUISINE_WEEKS);
+  return {
+    titles: [...new Set(newestFirst.map((meal) => meal.title))],
+    cuisines: [
+      ...new Set(
+        newestFirst
+          .filter((meal) => meal.cuisine && meal.meal_plans.week_start >= cuisineSince)
+          .map((meal) => meal.cuisine!),
+      ),
+    ],
+  };
 });
+
+/** How much feedback goes into a plan, so the request stays short. */
+const FEEDBACK_LIMIT = 12;
+/** Swaps older than this no longer say much about what they want. */
+const SWAP_MEMORY_DAYS = 30;
+
+/**
+ * What the signed-in user has told us about earlier dinners, newest first:
+ * ones they loved, ones they didn't, and ones they recently swapped out.
+ */
+export const getMealFeedback = cache(async (): Promise<MealFeedback> => {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const since = new Date(Date.now() - SWAP_MEMORY_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+  const [ratings, swaps] = await Promise.all([
+    supabase
+      .from("meal_ratings")
+      .select("title, rating, cuisine")
+      .eq("user_id", user.sub)
+      .order("rated_at", { ascending: false })
+      .limit(FEEDBACK_LIMIT * 2),
+    supabase
+      .from("meal_swaps")
+      .select("title, reason")
+      .eq("user_id", user.sub)
+      .gte("swapped_at", since)
+      .order("swapped_at", { ascending: false })
+      .limit(FEEDBACK_LIMIT),
+  ]);
+  if (ratings.error) throw new Error(ratings.error.message);
+  if (swaps.error) throw new Error(swaps.error.message);
+
+  return {
+    loved: ratings.data
+      .filter((row) => row.rating === "loved")
+      .slice(0, FEEDBACK_LIMIT)
+      .map(({ title, cuisine }) => ({ title, cuisine })),
+    disliked: ratings.data
+      .filter((row) => row.rating === "disliked")
+      .slice(0, FEEDBACK_LIMIT)
+      .map((row) => row.title),
+    swaps: swaps.data.flatMap(({ title, reason }) => {
+      const parsed = swapReasonSchema.safeParse(reason);
+      return parsed.success ? [{ title, reason: parsed.data }] : [];
+    }),
+  };
+});
+
+/** The signed-in user's ratings of these dinners, by title. Unrated ones are left out. */
+export const getMealRatings = cache(async (titles: readonly string[]) => {
+  const user = await requireUser();
+  if (titles.length === 0) return new Map<string, MealRating>();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("meal_ratings")
+    .select("title, rating")
+    .eq("user_id", user.sub)
+    .in("title", titles);
+
+  if (error) throw new Error(error.message);
+  return new Map(
+    data.flatMap(({ title, rating }) =>
+      (MEAL_RATINGS as readonly string[]).includes(rating)
+        ? [[title, rating as MealRating] as const]
+        : [],
+    ),
+  );
+});
+
+/**
+ * Saves whether the signed-in user would make one of their dinners again, or
+ * clears it. The rating follows the dinner's title into later weeks.
+ */
+export async function rateMeal(id: string, rating: MealRating | null) {
+  const user = await requireUser();
+  const meal = await getPlannedMeal(id);
+  if (!meal) return { ok: false };
+  const supabase = await createClient();
+
+  const { error } = rating
+    ? await supabase.from("meal_ratings").upsert({
+        user_id: user.sub,
+        title: meal.title,
+        rating,
+        cuisine: meal.cuisine,
+        rated_at: new Date().toISOString(),
+      })
+    : await supabase.from("meal_ratings").delete().eq("user_id", user.sub).eq("title", meal.title);
+  if (error) console.error("rateMeal failed:", error.message);
+  return { ok: !error };
+}
+
+/** Records that the signed-in user swapped a dinner out, and why. */
+export async function recordMealSwap(title: string, reason: SwapReason) {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("meal_swaps").insert({ user_id: user.sub, title, reason });
+  if (error) console.error("recordMealSwap failed:", error.message);
+  return { ok: !error };
+}
 
 /**
  * One dinner from the signed-in user's plans, with its full recipe, its place
@@ -369,7 +508,7 @@ export const getPlannedMeal = cache(async (id: string) => {
   const { data, error } = await supabase
     .from("planned_meals")
     .select(
-      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, meal_plans!inner (week_start, user_id)",
+      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein, meal_plans!inner (week_start, user_id)",
     )
     .eq("id", id)
     .eq("meal_plans.user_id", user.sub)
@@ -396,7 +535,12 @@ type PlannedMealRow = {
   steps: unknown;
   cooked_at: string | null;
   nights: number;
+  cuisine: string | null;
+  main_protein: string | null;
 };
+
+const isProtein = (value: string | null): value is Protein =>
+  (PROTEINS as readonly (string | null)[]).includes(value);
 
 function toPlannedMeal(meal: PlannedMealRow) {
   return {
@@ -410,6 +554,9 @@ function toPlannedMeal(meal: PlannedMealRow) {
     steps: meal.steps as string[],
     cookedAt: meal.cooked_at,
     nights: meal.nights,
+    /** The cuisine it was planned under. Null for plans made before cuisines were saved. */
+    cuisine: meal.cuisine,
+    mainProtein: isProtein(meal.main_protein) ? meal.main_protein : null,
   };
 }
 
@@ -417,7 +564,7 @@ function toPlannedMeal(meal: PlannedMealRow) {
  * Saves the signed-in user's plan for a week, replacing any plan they already
  * have for it. All or nothing: if it fails, their earlier plan is still there.
  */
-export async function saveMealPlan(weekStart: string, meals: DraftMeal[]) {
+export async function saveMealPlan(weekStart: string, meals: (DraftMeal & Partial<MealTags>)[]) {
   await requireUser();
   const supabase = await createClient();
 
@@ -431,6 +578,8 @@ export async function saveMealPlan(weekStart: string, meals: DraftMeal[]) {
       ingredients: meal.ingredients,
       steps: meal.steps,
       nights: meal.nights,
+      cuisine: meal.cuisine ?? null,
+      main_protein: meal.mainProtein ?? null,
     })),
   });
   if (error) console.error("saveMealPlan failed:", error.message);
@@ -441,7 +590,7 @@ export async function saveMealPlan(weekStart: string, meals: DraftMeal[]) {
  * Replaces the recipe of one dinner the signed-in user hasn't made yet, keeping
  * its id, place, and nights. Pass amounts already scaled for those nights.
  */
-export async function replacePlannedMeal(id: string, meal: Meal) {
+export async function replacePlannedMeal(id: string, meal: Meal & Partial<MealTags>) {
   await requireUser();
   if (!z.guid().safeParse(id).success) return { ok: false };
   const supabase = await createClient();
@@ -456,6 +605,8 @@ export async function replacePlannedMeal(id: string, meal: Meal) {
       servings: meal.servings,
       ingredients: meal.ingredients,
       steps: meal.steps,
+      cuisine: meal.cuisine ?? null,
+      main_protein: meal.mainProtein ?? null,
     })
     .eq("id", id)
     .is("cooked_at", null)

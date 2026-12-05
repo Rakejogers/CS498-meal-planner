@@ -28,7 +28,10 @@ test("users can plan their week, keep it, and swap in different dinners", async 
   await expect(dinners).toHaveCount(4);
 });
 
-test("swapping a dinner changes only that one", async ({ page, user }) => {
+test("swapping a dinner changes only that one, and made dinners can be rated", async ({
+  page,
+  user,
+}) => {
   void user;
   test.slow();
 
@@ -37,12 +40,22 @@ test("swapping a dinner changes only that one", async ({ page, user }) => {
   const [made, swapped] = [dinners.nth(0), dinners.nth(1)];
   await made.getByRole("button", { name: "I made this" }).click({ timeout: 60_000 });
   await expect(made.getByText("Made", { exact: true })).toBeVisible();
-  // A made dinner can't be swapped.
+  // A made dinner can't be swapped, but can be rated, and the rating is saved.
   await expect(made.getByRole("button", { name: /^Swap/ })).toHaveCount(0);
+  // The button shows pressed right away, so wait for the save itself before reloading.
+  const saved = page.waitForResponse((response) => response.request().method() === "POST");
+  await made.getByRole("button", { name: "Make it again" }).click();
+  await saved;
+  await page.reload();
+  await expect(made.getByRole("button", { name: "Make it again" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   const title = await swapped.getByRole("heading").innerText();
   const link = await swapped.getByRole("link", { name: title }).getAttribute("href");
   await swapped.getByRole("button", { name: `Swap ${title}` }).click();
+  await swapped.getByRole("button", { name: "Takes too long" }).click();
   await expect(swapped.getByRole("heading")).not.toHaveText(title, { timeout: 60_000 });
 
   // The rest of the week is untouched, and the swapped dinner keeps its link.

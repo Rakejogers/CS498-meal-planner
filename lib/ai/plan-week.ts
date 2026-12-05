@@ -14,6 +14,7 @@ import {
   type DinnerTheme,
   type Protein,
 } from "@/lib/meal-variety";
+import { NO_FEEDBACK, type MealFeedback, type SwapReason } from "@/lib/meal-feedback";
 import { formatGroceryAmount } from "@/lib/groceries";
 import { pantryForPlanning, remainingPantry, type PantryStock } from "@/lib/pantry";
 import { DIETARY_RESTRICTIONS, type FoodPreferences } from "@/lib/preferences";
@@ -42,14 +43,23 @@ export type PlanRequest = {
   shopping?: string[];
   /** A cuisine and style for each dinner, in order. planWeek picks them when left out. */
   themes?: DinnerTheme[];
-  /** Proteins that already carry as many dinners as they can this week. */
-  usedUpProteins?: Protein[];
+  /** Cuisines from last week and the rest of this one, which come up less. */
+  recentCuisines?: string[];
+  /** Proteins the new dinners should leave to the rest of the week. */
+  avoidProteins?: Protein[];
+  /** What they thought of earlier dinners. */
+  feedback?: MealFeedback;
+  /** The dinner being swapped out and why, when this request replaces one. */
+  swap?: { title: string; reason: SwapReason; totalMinutes: number; ingredients: string[] };
 };
 
 /** Asks the model for meals. Null when it couldn't produce any. */
 export type GenerateMeals = (request: PlanRequest) => Promise<GeneratedMeal[] | null>;
 
-export type PlanResult = { ok: true; meals: GeneratedMeal[] } | { ok: false };
+/** A dinner ready to save: the recipe, its main protein, and the cuisine it was planned under. */
+export type PlannedDinner = GeneratedMeal & { cuisine: string | null };
+
+export type PlanResult = { ok: true; meals: PlannedDinner[] } | { ok: false };
 
 const MODEL = "anthropic/claude-haiku-5.5";
 
@@ -60,11 +70,12 @@ What to cook:
 - Plan exactly the number of dinners asked for, each a complete recipe, listed in the order asked.
 - When the request is for cooking sessions, plan that many recipes, not one per night. Extra nights are leftovers of that cook. Write quantities for one dinner, and choose food that keeps and reheats.
 - Each dinner comes with a theme: a cuisine and a style of dish. Cook a dish people really make at home in that cuisine and style, the kind of thing a good weeknight cookbook or a favorite takeout spot would serve. If the theme clashes with their dietary needs, keep the cuisine and change the style.
+- A theme can instead bring back a dinner they loved. Cook that dish again, under the same title, adjusted only to fit this week's needs.
 - Make every dinner something to look forward to. Each should have its own clear flavor: no two dinners in the same sauce or seasoning (not two tomato sauces, two creamy sauces, or two soy-ginger dishes), and a mix of cooking methods like roasting, searing, simmering, and stir-frying.
 - Title dishes the way someone would say them at home ("Chicken and broccoli stir-fry", "Turkey chili"), not like a restaurant menu. No foams, reductions, gastriques, or ingredient lists in the title.
-- Shop at a regular US supermarket. Bold, flavorful ingredients from the international or condiment aisle are welcome, like gochujang, miso, harissa, fish sauce, Thai curry paste, chipotles in adobo, or feta. Use at most two of them a week, and use each one in a second dinner when it fits so the jar gets used. Skip true specialty items like saffron, truffle, or exotic cuts of meat.
+- Shop at a regular US supermarket. Bold, flavorful ingredients from the international or condiment aisle are welcome, like gochujang, miso, harissa, fish sauce, Thai curry paste, chipotles in adobo, or feta. Use only as many of them as their cooking style allows, and use each one in a second dinner when it fits so the jar gets used. Skip true specialty items like saffron, truffle, or exotic cuts of meat.
 - Keep recipes simple: about 10 ingredients or fewer (not counting salt, pepper, and cooking oil), 4 to 7 short steps, and one or two pots or pans. No deep-frying, no from-scratch stock or pasta, no special equipment.
-- totalMinutes includes prep. Most dinners take 30 to 40 minutes; none take more than an hour.
+- totalMinutes includes prep. Keep every dinner within the time the request gives.
 - mainProtein is the protein the dinner is built around. Use "other" only when none of the options fit. No protein carries more than two dinners in a week.
 
 Shop once, waste little. Plan the week as one shopping list:
@@ -81,6 +92,7 @@ Safety and preferences:
 - Avoid foods they dislike.
 - Foods they enjoy show their taste. Work them into two or three dinners where they fit the theme; the rest should be dishes they'd probably like but haven't mentioned.
 - Never repeat a recently planned dinner or a close variation of one, like the same protein in the same style of dish.
+- Learn from their feedback: cook more in the spirit of dinners they loved, and stay away from dinners like the ones they didn't enjoy or swapped out.
 
 Format:
 - Every recipe serves the number of people given, with quantities for that many servings.
@@ -124,21 +136,77 @@ function sessionLines(dinners: number, householdSize: number, nights: number[] |
   ].join("\n");
 }
 
-function describeRequest({
-  dinners,
-  householdSize,
-  nights,
-  preferences,
-  pantry = [],
-  avoid = [],
-  shopping = [],
-  themes = [],
-  usedUpProteins = [],
-}: PlanRequest) {
+const COOKING_STYLE: Record<FoodPreferences["adventurousness"], string> = {
+  classic:
+    "They like familiar food. Cook the best-known dish of each theme's cuisine, and use at most one bold ingredient this week.",
+  balanced:
+    "Mostly familiar dinners with the odd new one. Use at most two bold ingredients this week.",
+  adventurous:
+    "They love trying new things. Regional and lesser-known dishes are welcome, and up to three bold ingredients this week.",
+};
+
+const SWAP_REASONS: Record<SwapReason, string> = {
+  "not-in-mood": "they weren't feeling it",
+  "too-similar": "it was too much like another dinner",
+  "too-long": "it took too long",
+  ingredient: "they didn't like an ingredient",
+};
+
+/** The quickest a swap for taking too long has to be, since some dinners can't go faster. */
+const MIN_SWAP_MINUTES = 20;
+/** How much quicker a swap for taking too long should be than the dinner it replaces. */
+const SWAP_MINUTES_SAVED = 10;
+
+/**
+ * The most minutes, prep included, a dinner in this request should take: their
+ * weeknight time, or less than the dinner being swapped out when it took too long.
+ */
+export function dinnerTimeLimit({ preferences, swap }: Pick<PlanRequest, "preferences" | "swap">) {
+  const limit = preferences.weeknightMinutes;
+  if (swap?.reason !== "too-long") return limit;
+  return Math.min(limit, Math.max(MIN_SWAP_MINUTES, swap.totalMinutes - SWAP_MINUTES_SAVED));
+}
+
+function themeLine(theme: DinnerTheme, index: number) {
+  return "format" in theme
+    ? `${index + 1}. ${theme.cuisine}: ${theme.format}`
+    : `${index + 1}. Bring back a dinner they loved: ${theme.favorite}`;
+}
+
+function swapLines({ title, reason, ingredients }: NonNullable<PlanRequest["swap"]>) {
+  const why = `This dinner replaces "${title}", which they swapped out because ${SWAP_REASONS[reason]}.`;
+  switch (reason) {
+    case "too-similar":
+      return `${why} Make it clearly different from the rest of the week in cuisine, protein, and flavor.`;
+    case "ingredient":
+      return `${why} Its ingredients were: ${ingredients.join(", ")}. Build the new dinner from different main ingredients: a different protein, vegetables, cheese, and sauce.`;
+    case "too-long":
+      return `${why} Make it noticeably quicker and simpler.`;
+    case "not-in-mood":
+      return `${why} Pick something with a different feel.`;
+  }
+}
+
+function describeRequest(request: PlanRequest) {
+  const {
+    dinners,
+    householdSize,
+    nights,
+    preferences,
+    pantry = [],
+    avoid = [],
+    shopping = [],
+    themes = [],
+    avoidProteins = [],
+    feedback = NO_FEEDBACK,
+    swap,
+  } = request;
   // The hint spells out less familiar diets, e.g. "Jain (No meat or root vegetables)".
   const restrictions = DIETARY_RESTRICTIONS.filter((option) =>
     preferences.dietaryRestrictions.includes(option.value),
   ).map((option) => `${option.label} (${option.hint})`);
+  const sessions = nights?.slice(0, dinners).some((count) => count > 1);
+  const minutes = dinnerTimeLimit(request);
 
   return [
     sessionLines(dinners, householdSize, nights),
@@ -146,17 +214,29 @@ function describeRequest({
     `Can't eat: ${list(preferences.cannotEat)}`,
     `Dislikes: ${list(preferences.dislikes)}`,
     `Foods they enjoy: ${list(preferences.likes)}`,
+    `Cooking style: ${COOKING_STYLE[preferences.adventurousness]}`,
+    `Time: every dinner takes ${minutes} minutes or less, prep included.`,
     themes.length
-      ? `Themes, one per ${nights?.slice(0, dinners).some((count) => count > 1) ? "cooking session" : "dinner"}, in order:\n${themes.map((theme, index) => `${index + 1}. ${theme.cuisine}: ${theme.format}`).join("\n")}`
+      ? `Themes, one per ${sessions ? "cooking session" : "dinner"}, in order:\n${themes.map(themeLine).join("\n")}`
       : "",
+    swap ? swapLines(swap) : "",
     pantry.length
       ? `Pantry still on hand, soonest to expire first:\n${formatPantryStock(pantry)}`
+      : "",
+    feedback.loved.length
+      ? `Dinners they loved: ${feedback.loved.map((meal) => meal.title).join("; ")}`
+      : "",
+    feedback.disliked.length
+      ? `Dinners they didn't enjoy, so nothing like these: ${feedback.disliked.join("; ")}`
+      : "",
+    feedback.swaps.length
+      ? `Dinners they recently swapped out: ${feedback.swaps.map((swapped) => `${swapped.title} (${SWAP_REASONS[swapped.reason]})`).join("; ")}`
       : "",
     avoid.length
       ? `Recently planned, so don't repeat these or close variations: ${avoid.join("; ")}`
       : "",
-    usedUpProteins.length
-      ? `These proteins already carry two dinners this week, so use others: ${usedUpProteins.join(", ")}`
+    avoidProteins.length
+      ? `The rest of the week already covers these proteins, so use others: ${avoidProteins.join(", ")}`
       : "",
     shopping.length
       ? `These dinners join a week already buying: ${shopping.join(", ")}. Reuse those ingredients where they fit.`
@@ -199,11 +279,16 @@ export async function planWeek(
   generate: GenerateMeals = process.env.PLAN_GENERATOR === "fake" ? fakeMeals : generateMeals,
 ): Promise<PlanResult> {
   const avoid = [...(request.avoid ?? [])];
-  const meals: GeneratedMeal[] = [];
-  const repeated: GeneratedMeal[] = [];
+  const meals: PlannedDinner[] = [];
+  const repeated: PlannedDinner[] = [];
 
   /** Keeps the safe, varied dinners and returns the themes of the ones it didn't keep. */
-  const add = (generated: GeneratedMeal[], themes: DinnerTheme[]) => {
+  const add = (dinners: GeneratedMeal[] | null, themes: DinnerTheme[]) => {
+    // Dinners come back in theme order, so each one was planned under the theme at its place.
+    const generated = (dinners ?? []).map((meal, index) => ({
+      ...meal,
+      cuisine: themes[index]?.cuisine ?? null,
+    }));
     const { safe, removed } = removeUnsafeMeals(generated, request.preferences);
     for (const { meal, food } of removed) {
       console.warn(`planWeek: dropped "${meal.title}" for using ${food}`);
@@ -212,13 +297,23 @@ export async function planWeek(
     meals.push(...split.varied);
     repeated.push(...split.repeated);
     avoid.push(...safe.map((meal) => meal.title), ...removed.map(({ meal }) => meal.title));
-    // Dinners come back in theme order, so a theme is free again when its dinner was dropped or never came.
+    // A theme is free again when its dinner was dropped or never came.
     return themes.filter((_, index) => !split.varied.includes(generated[index]));
   };
 
+  const { preferences, feedback = NO_FEEDBACK } = request;
+  const recent = new Set(avoid.map((title) => title.toLowerCase()));
   const themes =
-    request.themes ?? pickDinnerThemes(request.dinners, request.preferences.dietaryRestrictions);
-  const freeThemes = add((await generate({ ...request, themes })) ?? [], themes);
+    request.themes ??
+    pickDinnerThemes(request.dinners, {
+      dietaryRestrictions: preferences.dietaryRestrictions,
+      favoriteCuisines: preferences.cuisines,
+      recentCuisines: request.recentCuisines,
+      adventurousness: preferences.adventurousness,
+      // A loved dinner comes back once it hasn't been planned for a while.
+      favorites: feedback.loved.filter((meal) => !recent.has(meal.title.toLowerCase())),
+    });
+  const freeThemes = add(await generate({ ...request, themes }), themes);
 
   if (meals.length < request.dinners) {
     // The fill-in dinners share the same shopping trip as the ones kept.
@@ -226,20 +321,20 @@ export async function planWeek(
     const missing = request.dinners - meals.length;
     const fillThemes = freeThemes.slice(0, missing);
     add(
-      (await generate({
+      await generate({
         ...request,
         dinners: missing,
         avoid: [...avoid],
         shopping,
         themes: fillThemes,
-        usedUpProteins: usedUpProteins(meals),
+        avoidProteins: [...new Set([...(request.avoidProteins ?? []), ...usedUpProteins(meals)])],
         // The fill-in dinners can use only what the dinners already kept did not.
         nights: request.nights?.slice(meals.length),
         pantry: remainingPantry(
           request.pantry ?? [],
           meals.map((meal, index) => scaleMealQuantities(meal, request.nights?.[index] ?? 1)),
         ).filter((item) => item.quantity > 0),
-      })) ?? [],
+      }),
       fillThemes,
     );
   }

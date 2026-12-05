@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GeneratedMeal } from "@/lib/meal-plan";
 import type { Protein } from "@/lib/meal-variety";
-import { planWeek, type GenerateMeals, type PlanRequest } from "./plan-week";
+import { DEFAULT_TASTE } from "@/lib/preferences";
+import { dinnerTimeLimit, planWeek, type GenerateMeals, type PlanRequest } from "./plan-week";
 
 vi.mock("server-only", () => ({}));
 
@@ -26,7 +27,13 @@ const themes = (...cuisines: string[]) =>
 const request: PlanRequest = {
   dinners: 3,
   householdSize: 2,
-  preferences: { dietaryRestrictions: [], cannotEat: ["shellfish"], dislikes: [], likes: [] },
+  preferences: {
+    dietaryRestrictions: [],
+    cannotEat: ["shellfish"],
+    dislikes: [],
+    likes: [],
+    ...DEFAULT_TASTE,
+  },
   pantry: [
     { name: "tortillas", quantity: 8, unit: "each", expiresOn: "2026-11-20", state: "have" },
     { name: "coconut milk", quantity: 1, unit: "can", expiresOn: null, state: "have" },
@@ -105,7 +112,7 @@ describe("planWeek", () => {
       expect.objectContaining({
         dinners: 1,
         themes: themes("Greek"),
-        usedUpProteins: ["chicken"],
+        avoidProteins: ["chicken"],
       }),
     );
     // A repeated protein beats a missing dinner.
@@ -124,5 +131,21 @@ describe("planWeek", () => {
       .mockResolvedValueOnce(null);
 
     expect(await planWeek(request, generate)).toEqual({ ok: false });
+  });
+});
+
+describe("dinnerTimeLimit", () => {
+  const swap = (totalMinutes: number) => ({
+    title: "Lasagna",
+    reason: "too-long" as const,
+    totalMinutes,
+    ingredients: [],
+  });
+
+  it("asks a swap for taking too long to come in quicker than the dinner it replaces", () => {
+    expect(dinnerTimeLimit({ preferences: request.preferences, swap: swap(40) })).toBe(30);
+    // Never above their weeknight time, and never below what a dinner can take.
+    expect(dinnerTimeLimit({ preferences: request.preferences, swap: swap(75) })).toBe(45);
+    expect(dinnerTimeLimit({ preferences: request.preferences, swap: swap(25) })).toBe(20);
   });
 });

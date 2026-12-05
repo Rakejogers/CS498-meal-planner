@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CUISINE_NAMES } from "@/lib/meal-variety";
 
 // Food preferences: the options shown on the preferences page and the rules
 // for what gets saved. Shared by the form and the server action so both sides
@@ -138,12 +139,33 @@ export const LIKE_SUGGESTIONS = [
 export const MAX_FOODS_PER_LIST = 30;
 export const MAX_FOOD_LENGTH = 60;
 
+export const ADVENTUROUSNESS = [
+  { value: "classic", label: "Keep it classic", hint: "Familiar dinners, done well" },
+  { value: "balanced", label: "A bit of both", hint: "Mostly familiar, some new" },
+  { value: "adventurous", label: "Surprise me", hint: "New cuisines and bold flavors" },
+] as const;
+export type Adventurousness = (typeof ADVENTUROUSNESS)[number]["value"];
+
+/** How long a weeknight dinner can take, prep included. Within the database's 15 to 90. */
+export const WEEKNIGHT_MINUTES = [30, 45, 60] as const;
+
 export type FoodPreferences = {
   dietaryRestrictions: DietaryRestriction[];
   cannotEat: string[];
   dislikes: string[];
   likes: string[];
+  /** Cuisines they love, from CUISINE_NAMES. */
+  cuisines: string[];
+  adventurousness: Adventurousness;
+  weeknightMinutes: number;
 };
+
+/** What a user who hasn't answered gets. Matches the database defaults. */
+export const DEFAULT_TASTE = {
+  cuisines: [],
+  adventurousness: "balanced",
+  weeknightMinutes: 45,
+} satisfies Pick<FoodPreferences, "cuisines" | "adventurousness" | "weeknightMinutes">;
 
 /** " Spicy   Food " → "spicy food", so the same food is always stored one way. */
 export function normalizeFood(raw: string) {
@@ -177,6 +199,22 @@ export function knownRestrictions(values: string[]) {
   return DIETARY_VALUES.filter((value) => values.includes(value));
 }
 
+/** Keeps only cuisines we still offer, in our order. */
+export function knownCuisines(values: string[]) {
+  return CUISINE_NAMES.filter((name) => values.includes(name));
+}
+
+/** A saved or submitted adventurousness, or the default when it's not one we offer. */
+export const adventurousnessSchema = z
+  .enum(ADVENTUROUSNESS.map((option) => option.value) as [Adventurousness, ...Adventurousness[]])
+  .catch(DEFAULT_TASTE.adventurousness);
+
+/** A saved or submitted weeknight time, or the default when it's not one we offer. */
+export const weeknightMinutesSchema = z.coerce
+  .number()
+  .refine((minutes) => (WEEKNIGHT_MINUTES as readonly number[]).includes(minutes))
+  .catch(DEFAULT_TASTE.weeknightMinutes);
+
 const foodList = z.array(z.string().max(200)).max(200);
 
 export const foodPreferencesSchema = z
@@ -185,10 +223,16 @@ export const foodPreferencesSchema = z
     cannotEat: foodList,
     dislikes: foodList,
     likes: foodList,
+    cuisines: z.array(z.string()).max(CUISINE_NAMES.length * 2),
+    adventurousness: adventurousnessSchema,
+    weeknightMinutes: weeknightMinutesSchema,
   })
   .transform((input): FoodPreferences => ({
     dietaryRestrictions: knownRestrictions(input.dietaryRestrictions),
     ...cleanFoodLists(input),
+    cuisines: knownCuisines(input.cuisines),
+    adventurousness: input.adventurousness,
+    weeknightMinutes: input.weeknightMinutes,
   }))
   .refine(
     (preferences) =>
@@ -207,5 +251,8 @@ export function parseFoodPreferencesForm(formData: FormData) {
     cannotEat: strings(formData, "cannotEat"),
     dislikes: strings(formData, "dislikes"),
     likes: strings(formData, "likes"),
+    cuisines: strings(formData, "cuisines"),
+    adventurousness: formData.get("adventurousness"),
+    weeknightMinutes: formData.get("weeknightMinutes"),
   });
 }

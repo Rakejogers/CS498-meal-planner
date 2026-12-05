@@ -33,6 +33,11 @@ test("new users set their household, dinners per week, and food preferences duri
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Foods you love").fill("pasta");
   await page.getByLabel("Foods you love").press("Enter");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Thai" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByText("Surprise me").click();
+  await page.getByText("Up to 30 min").click();
   await page.getByRole("button", { name: "Start planning" }).click();
 
   // Finishing plans the first week from these answers: three dinners for four.
@@ -55,6 +60,9 @@ test("new users set their household, dinners per week, and food preferences duri
   );
   await expect(page.getByRole("button", { name: "Halal" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Remove peanuts" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thai" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("radio", { name: /Surprise me/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Up to 30 min" })).toBeChecked();
 
   // Changing your mind: a loved food that turns out to be off the table moves lists.
   await page.getByLabel("Foods you can't eat").fill("pasta");

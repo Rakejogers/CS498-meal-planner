@@ -2,10 +2,12 @@ import { Clock, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { CookedMealButton } from "@/components/cooked-meal-button";
 import { MealNumber } from "@/components/meal-number";
+import { MealRating } from "@/components/meal-rating";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MealPlan } from "@/lib/data";
+import type { MealRating as Rating } from "@/lib/meal-feedback";
 import { SwapMealButton } from "./swap-meal-button";
 
 const GRID = "mt-8 grid gap-5 md:grid-cols-2";
@@ -13,7 +15,14 @@ const GRID = "mt-8 grid gap-5 md:grid-cols-2";
 // Cards arrive one after another rather than all at once.
 const stagger = (index: number) => ({ animationDelay: `${index * 70}ms` });
 
-export function Dinners({ meals }: { meals: MealPlan["meals"] }) {
+export function Dinners({
+  meals,
+  ratings,
+}: {
+  meals: MealPlan["meals"];
+  /** Ratings by dinner title. */
+  ratings: Partial<Record<string, Rating>>;
+}) {
   return (
     <ul aria-label="Dinners this week" className={GRID}>
       {meals.map((meal, index) => (
@@ -54,8 +63,15 @@ export function Dinners({ meals }: { meals: MealPlan["meals"] }) {
               </p>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 {/* A dinner already made has come out of the pantry, so it stays. */}
-                {meal.cookedAt === null && (
+                {meal.cookedAt === null ? (
                   <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
+                ) : (
+                  // Once it's made, they can say whether it's worth making again.
+                  <MealRating
+                    id={meal.id}
+                    title={meal.title}
+                    rating={ratings[meal.title] ?? null}
+                  />
                 )}
                 <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
               </div>

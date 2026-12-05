@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_HOUSEHOLD_SIZE, MAX_MEALS_PER_WEEK, MIN_HOUSEHOLD_SIZE } from "@/lib/household";
-import { PROTEINS } from "@/lib/meal-variety";
+import { PROTEINS, type Protein } from "@/lib/meal-variety";
 import { normalizeFood, type DietaryRestriction, type FoodPreferences } from "@/lib/preferences";
 
 // Weekly meal plans: the shape a generated plan must have and the checks it
@@ -86,6 +86,9 @@ export const generatedPlanSchema = z.object({
 export type Ingredient = z.infer<typeof ingredientSchema>;
 export type Meal = z.infer<typeof mealSchema>;
 export type GeneratedMeal = z.infer<typeof generatedMealSchema>;
+
+/** What a saved dinner records about how it was planned. Null on older plans. */
+export type MealTags = { cuisine: string | null; mainProtein: Protein | null };
 
 // Foods that hide behind a broader name. Saying "shellfish" has to rule out
 // shrimp too, since a recipe will list "shrimp", not "shellfish".

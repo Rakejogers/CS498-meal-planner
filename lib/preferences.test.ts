@@ -25,14 +25,27 @@ describe("cleanFoodLists", () => {
 });
 
 describe("foodPreferencesSchema", () => {
-  it("drops dietary restrictions the app doesn't offer", () => {
+  it("drops options the app doesn't offer and falls back to the defaults", () => {
     const parsed = foodPreferencesSchema.parse({
       dietaryRestrictions: ["vegan", "carnivore"],
       cannotEat: [],
       dislikes: [],
       likes: [],
+      cuisines: ["Thai", "Martian", "Greek"],
+      adventurousness: "reckless",
+      // Form values arrive as strings.
+      weeknightMinutes: "37",
     });
 
-    expect(parsed.dietaryRestrictions).toEqual(["vegan"]);
+    expect(parsed).toMatchObject({
+      dietaryRestrictions: ["vegan"],
+      // In the app's order, not the form's.
+      cuisines: ["Greek", "Thai"],
+      adventurousness: "balanced",
+      weeknightMinutes: 45,
+    });
+    expect(
+      foodPreferencesSchema.parse({ ...parsed, weeknightMinutes: "30" }).weeknightMinutes,
+    ).toBe(30);
   });
 });
