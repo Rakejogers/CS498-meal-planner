@@ -8,6 +8,7 @@ import {
   getMealPlan,
   getPantryItems,
   getProfile,
+  getRecentMealTitles,
   replacePlannedMeal,
   saveMealPlan,
 } from "@/lib/data";
@@ -27,8 +28,19 @@ const swapFormSchema = z.object({ mealId: z.guid() });
 // settings, so the form sends nothing.
 export async function generatePlan(): Promise<PlanFormState> {
   const today = localDate(new Date());
-  const [{ householdSize, mealsPerWeek, cookingDays }, preferences, shownPlan, pantryItems] =
-    await Promise.all([getProfile(), getFoodPreferences(), getMealPlan(today), getPantryItems()]);
+  const [
+    { householdSize, mealsPerWeek, cookingDays },
+    preferences,
+    shownPlan,
+    pantryItems,
+    recentTitles,
+  ] = await Promise.all([
+    getProfile(),
+    getFoodPreferences(),
+    getMealPlan(today),
+    getPantryItems(),
+    getRecentMealTitles(today),
+  ]);
   const pantry = pantryForPlanning(pantryItems);
 
   const nights = cookingNights(mealsPerWeek, cookingDays);
@@ -38,8 +50,9 @@ export async function generatePlan(): Promise<PlanFormState> {
     householdSize,
     preferences,
     pantry,
-    // Asking again should bring different dinners, not the same ones.
-    avoid: shownPlan?.meals.map((meal) => meal.title),
+    // Asking again, or planning a new week, should bring different dinners:
+    // recent titles include the plan on screen.
+    avoid: recentTitles,
   });
   if (!plan.ok) return { error: PLAN_FAILED };
 
@@ -65,11 +78,12 @@ export async function swapMeal(
   if (!input.success) return { error: PLAN_FAILED };
 
   const today = localDate(new Date());
-  const [{ householdSize }, preferences, plan, pantryItems] = await Promise.all([
+  const [{ householdSize }, preferences, plan, pantryItems, recentTitles] = await Promise.all([
     getProfile(),
     getFoodPreferences(),
     getMealPlan(today),
     getPantryItems(),
+    getRecentMealTitles(today),
   ]);
   const swapped = plan?.meals.find((meal) => meal.id === input.data.mealId);
   if (!plan || !swapped || swapped.cookedAt) return { error: PLAN_FAILED };
@@ -85,7 +99,7 @@ export async function swapMeal(
       pantryForPlanning(pantryItems),
       others.filter((meal) => !meal.cookedAt),
     ).filter((item) => item.quantity > 0),
-    avoid: plan.meals.map((meal) => meal.title),
+    avoid: [...new Set([...plan.meals.map((meal) => meal.title), ...recentTitles])],
     shopping: others.flatMap((meal) => meal.ingredients.map((ingredient) => ingredient.name)),
   });
   if (!replacement.ok) return { error: PLAN_FAILED };

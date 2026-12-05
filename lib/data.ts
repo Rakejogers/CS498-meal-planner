@@ -2,7 +2,13 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
-import { currentWeekStart, savedIngredientsSchema, UNITS, type Meal } from "@/lib/meal-plan";
+import {
+  addDays,
+  currentWeekStart,
+  savedIngredientsSchema,
+  UNITS,
+  type Meal,
+} from "@/lib/meal-plan";
 import type { DraftMeal } from "@/lib/meal-prep";
 import {
   pantryStateSchema,
@@ -321,6 +327,33 @@ export const getMealPlan = cache(async (today: string) => {
 });
 
 export type MealPlan = NonNullable<Awaited<ReturnType<typeof getMealPlan>>>;
+
+/** How many past weeks of dinners a new plan steers away from. */
+const RECENT_WEEKS = 3;
+
+/**
+ * Titles of the signed-in user's dinners from the last few weeks through any
+ * plan coming up, newest week first, so a new plan doesn't repeat them.
+ */
+export const getRecentMealTitles = cache(async (today: string) => {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("planned_meals")
+    .select("title, meal_plans!inner (week_start, user_id)")
+    .eq("meal_plans.user_id", user.sub)
+    .gte("meal_plans.week_start", addDays(currentWeekStart(today), -7 * RECENT_WEEKS));
+
+  if (error) throw new Error(error.message);
+  return [
+    ...new Set(
+      data
+        .toSorted((a, b) => b.meal_plans.week_start.localeCompare(a.meal_plans.week_start))
+        .map((meal) => meal.title),
+    ),
+  ];
+});
 
 /**
  * One dinner from the signed-in user's plans, with its full recipe, its place
