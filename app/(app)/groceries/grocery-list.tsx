@@ -14,7 +14,7 @@ import {
   Carrot,
   type LucideIcon,
 } from "lucide-react";
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, use, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { MealNumber } from "@/components/meal-number";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -53,17 +53,13 @@ export function GroceryList({
   meals: string[];
   items: GroceryItem[];
   /** Null until a Kroger store is chosen. Then one match, or none, per ingredient. */
-  matches: GroceryProductMatch[] | null;
+  matches: Promise<GroceryProductMatch[]> | null;
   krogerConnected: boolean;
 }) {
   const [inBasket, setInBasket] = useBasket(planId);
   const [copyStatus, setCopyStatus] = useState("");
   const groups = useMemo(() => groupByAisle(items), [items]);
 
-  const matchByName = useMemo(
-    () => new Map((matches ?? []).map((match) => [match.name, match])),
-    [matches],
-  );
   const done = items.filter((item) => inBasket.has(item.name)).length;
   const left = items.filter((item) => !inBasket.has(item.name));
 
@@ -164,7 +160,7 @@ export function GroceryList({
                       item={item}
                       meals={meals}
                       checked={inBasket.has(item.name)}
-                      match={matches ? (matchByName.get(item.name) ?? null) : undefined}
+                      matches={matches}
                       onToggle={() => toggle(item.name)}
                     />
                   ))}
@@ -206,18 +202,32 @@ function DinnersKey({ meals, className }: { meals: string[]; className?: string 
   );
 }
 
+/** The store product matched to one ingredient, once the search is back. */
+function ProductNote({ matches, name }: { matches: Promise<GroceryProductMatch[]>; name: string }) {
+  const product = use(matches).find((match) => match.name === name)?.product;
+  if (!product) {
+    return <span className="mt-0.5 block text-xs text-saffron-ink">No product match yet</span>;
+  }
+  return (
+    <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
+      {product.name}
+      {product.size ? ` · ${product.size}` : ""}
+    </span>
+  );
+}
+
 function GroceryRow({
   item,
   meals,
   checked,
-  match,
+  matches,
   onToggle,
 }: {
   item: GroceryItem;
   meals: string[];
   checked: boolean;
-  /** Undefined when product matching wasn't run. Null when nothing matched. */
-  match?: GroceryProductMatch | null;
+  /** Null when product matching isn't run. */
+  matches: Promise<GroceryProductMatch[]> | null;
   onToggle: () => void;
 }) {
   return (
@@ -247,14 +257,10 @@ function GroceryRow({
           >
             {sentenceCase(item.name)}
           </span>
-          {match?.product && (
-            <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
-              {match.product.name}
-              {match.product.size ? ` · ${match.product.size}` : ""}
-            </span>
-          )}
-          {match && !match.product && (
-            <span className="mt-0.5 block text-xs text-saffron-ink">No product match yet</span>
+          {matches && (
+            <Suspense>
+              <ProductNote matches={matches} name={item.name} />
+            </Suspense>
           )}
           <span className="mt-1 flex flex-wrap gap-1">
             {item.meals.map((position) => (

@@ -24,9 +24,10 @@ export default async function GroceriesPage() {
   const cooks = plan?.meals ?? [];
   const dinners = cooks.reduce((sum, meal) => sum + meal.nights, 0);
   const items = plan ? combineGroceries(plan.meals) : [];
+  // Not awaited: the product search streams in after the list renders.
   const matches =
     plan && krogerStore && isKrogerConfigured()
-      ? await matchGroceries(
+      ? matchGroceries(
           items.map((item) => item.name),
           krogerStore.locationId,
         ).catch((error: unknown) => {

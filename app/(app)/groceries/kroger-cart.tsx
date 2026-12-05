@@ -1,9 +1,10 @@
 "use client";
 
 import { ExternalLink, Loader2, ShoppingCart } from "lucide-react";
-import { useActionState, useState } from "react";
+import { Suspense, use, useActionState, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { KROGER_CART_URL } from "@/lib/kroger/approval";
 import type { GroceryProductMatch } from "@/lib/kroger/grocery-match";
 import { cn, sentenceCase } from "@/lib/utils";
@@ -19,6 +20,7 @@ function productPrice(match: GroceryProductMatch) {
 /**
  * The products the user has reviewed. Checked ones are approved for the
  * Kroger cart; unchecked ones are left out. Unmatched ingredients can't be checked.
+ * The store search streams in, so the grocery list doesn't wait for it.
  */
 export function KrogerCart({
   planId,
@@ -26,11 +28,53 @@ export function KrogerCart({
   connected,
 }: {
   planId: string;
-  matches: GroceryProductMatch[] | null;
+  /** Null until a Kroger store is chosen. */
+  matches: Promise<GroceryProductMatch[]> | null;
   connected: boolean;
 }) {
-  const matched = matches?.filter((match) => match.product) ?? [];
-  const unmatched = matches?.filter((match) => !match.product) ?? [];
+  if (!matches) {
+    return (
+      <Card className="p-6">
+        <h2 className="font-display text-lg font-medium">Kroger cart</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Choose your Kroger store, then review the matched products here before anything is added
+          to your cart.
+        </p>
+        <a href="/settings/kroger" className={cn(buttonVariants({ size: "sm" }), "mt-4")}>
+          Choose a store
+        </a>
+      </Card>
+    );
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <Card className="p-6" aria-busy>
+          <h2 className="font-display text-lg font-medium">Kroger cart</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Finding products at your store…</p>
+          <Skeleton className="mt-4 h-24" />
+        </Card>
+      }
+    >
+      {/* Keyed by plan, so a new plan's products start out approved. */}
+      <ProductReview key={planId} planId={planId} matches={matches} connected={connected} />
+    </Suspense>
+  );
+}
+
+function ProductReview({
+  planId,
+  matches: matchesPromise,
+  connected,
+}: {
+  planId: string;
+  matches: Promise<GroceryProductMatch[]>;
+  connected: boolean;
+}) {
+  const matches = use(matchesPromise);
+  const matched = matches.filter((match) => match.product);
+  const unmatched = matches.filter((match) => !match.product);
   const [approved, setApproved] = useState(() => new Set(matched.map((match) => match.name)));
   const [state, formAction, pending] = useActionState<CartFormState, FormData>(
     addApprovedGroceries,
@@ -47,21 +91,6 @@ export function KrogerCart({
       return next;
     });
   };
-
-  if (!matches) {
-    return (
-      <Card className="p-6">
-        <h2 className="font-display text-lg font-medium">Kroger cart</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Choose your Kroger store, then review the matched products here before anything is added
-          to your cart.
-        </p>
-        <a href="/settings/kroger" className={cn(buttonVariants({ size: "sm" }), "mt-4")}>
-          Choose a store
-        </a>
-      </Card>
-    );
-  }
 
   return (
     <Card className="p-6">

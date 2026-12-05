@@ -5,7 +5,7 @@ import { getMealPlan, getProfile } from "@/lib/data";
 import { combineGroceries } from "@/lib/groceries";
 import { addToCart } from "@/lib/kroger/cart";
 import { approvedCartItems, type ReviewedProduct } from "@/lib/kroger/approval";
-import { searchProducts } from "@/lib/kroger/products";
+import { productChoices } from "@/lib/kroger/match";
 import { getKrogerAccessToken } from "@/lib/kroger/session";
 import { localDate } from "@/lib/meal-plan";
 
@@ -62,22 +62,19 @@ export async function addApprovedGroceries(
   if (!token) return { error: "Connect Kroger to add these to your cart." };
 
   const onList = new Set(combineGroceries(plan.meals).map((item) => item.name));
-  const matches = new Map<string, string[]>();
-  for (const item of parsed.data.items) {
-    if (!onList.has(item.name)) return { error: STALE };
-    try {
-      const products = await searchProducts(item.name, krogerStore.locationId, 5);
-      matches.set(
-        item.name,
-        products.map((product) => product.upc),
-      );
-    } catch (error) {
-      console.error(
-        "addApprovedGroceries search failed:",
-        error instanceof Error ? error.message : error,
-      );
-      return { error: FAILED };
-    }
+  if (parsed.data.items.some((item) => !onList.has(item.name))) return { error: STALE };
+  let matches: Map<string, string[]>;
+  try {
+    matches = await productChoices(
+      parsed.data.items.map((item) => item.name),
+      krogerStore.locationId,
+    );
+  } catch (error) {
+    console.error(
+      "addApprovedGroceries search failed:",
+      error instanceof Error ? error.message : error,
+    );
+    return { error: FAILED };
   }
 
   const cartItems = approvedCartItems(
