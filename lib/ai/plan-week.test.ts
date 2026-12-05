@@ -21,7 +21,6 @@ const request: PlanRequest = {
     { name: "tortillas", quantity: 8, unit: "each", expiresOn: "2026-11-20", state: "have" },
     { name: "coconut milk", quantity: 1, unit: "can", expiresOn: null, state: "have" },
   ],
-  mealDbCandidates: ["Chicken fajitas", "Chickpea curry"],
 };
 
 const titles = (result: Awaited<ReturnType<typeof planWeek>>) =>
@@ -49,7 +48,6 @@ describe("planWeek", () => {
           { name: "tortillas", quantity: 7, unit: "each", expiresOn: "2026-11-20", state: "have" },
           { name: "coconut milk", quantity: 1, unit: "can", expiresOn: null, state: "have" },
         ],
-        mealDbCandidates: ["Chicken fajitas", "Chickpea curry"],
         // The fill-in shares the week's shopping with the dinners kept.
         shopping: ["tortillas", "chickpeas"],
       }),

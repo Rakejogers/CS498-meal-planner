@@ -29,8 +29,6 @@ export type PlanRequest = {
   preferences: FoodPreferences;
   /** What's still on hand. Listed soonest to expire first, and reduced as dinners are kept. */
   pantry?: PantryStock[];
-  /** Meal ideas from MealDB that already overlap with pantry ingredients. */
-  mealDbCandidates?: string[];
   /** Meal titles to leave out: ones already planned or being swapped away. */
   avoid?: string[];
   /** Ingredients already on this week's list, to reuse where they fit. */
@@ -51,7 +49,6 @@ What to cook:
 - Plan exactly the number of dinners asked for, each a complete recipe.
 - When the request is for cooking sessions, plan that many recipes, not one per night. Extra nights are leftovers of that cook. Write quantities for one dinner, and choose food that keeps and reheats.
 - Pick familiar, crowd-pleasing dinners that people actually make at home: tacos, stir-fries, pasta, sheet-pan chicken, chili, soups, curries, grain bowls, burgers, frittatas, fried rice. Comfort food beats anything fancy.
-- When MealDB meal ideas are provided, treat them as strong suggestions because they already reuse pantry ingredients. Prefer them unless they clash with the user's needs or would make the week repetitive.
 - Title dishes the way someone would say them at home ("Chicken and broccoli stir-fry", "Turkey chili"), not like a restaurant menu. No foams, reductions, gastriques, or ingredient lists in the title.
 - Every ingredient is something a regular US supermarket stocks. Skip specialty items like saffron, truffle, fresh lemongrass, gochujang, sumac, or exotic cuts of meat.
 - Keep recipes simple: about 10 ingredients or fewer (not counting salt, pepper, and cooking oil), 4 to 7 short steps, and one or two pots or pans. No deep-frying, no from-scratch stock or pasta, no special equipment.
@@ -120,7 +117,6 @@ function describeRequest({
   nights,
   preferences,
   pantry = [],
-  mealDbCandidates = [],
   avoid = [],
   shopping = [],
 }: PlanRequest) {
@@ -137,9 +133,6 @@ function describeRequest({
     `Foods they enjoy (inspiration only): ${list(preferences.likes)}`,
     pantry.length
       ? `Pantry still on hand, soonest to expire first:\n${formatPantryStock(pantry)}`
-      : "",
-    mealDbCandidates.length
-      ? `Prefer these MealDB meal ideas first because they already match pantry ingredients: ${mealDbCandidates.join("; ")}`
       : "",
     avoid.length ? `Don't plan any of these again: ${avoid.join("; ")}` : "",
     shopping.length

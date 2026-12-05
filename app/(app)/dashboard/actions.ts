@@ -11,7 +11,6 @@ import {
   replacePlannedMeal,
   saveMealPlan,
 } from "@/lib/data";
-import { mealDbCandidatesFromPantry } from "@/lib/mealdb";
 import { cookingNights, mealsForWeek, scaleMealQuantities } from "@/lib/meal-prep";
 import { localDate, upcomingWeekStart } from "@/lib/meal-plan";
 import { pantryForPlanning, remainingPantry } from "@/lib/pantry";
@@ -31,9 +30,6 @@ export async function generatePlan(): Promise<PlanFormState> {
   const [{ householdSize, mealsPerWeek, cookingDays }, preferences, shownPlan, pantryItems] =
     await Promise.all([getProfile(), getFoodPreferences(), getMealPlan(today), getPantryItems()]);
   const pantry = pantryForPlanning(pantryItems);
-  const mealDbCandidates = pantry.length
-    ? await mealDbCandidatesFromPantry(pantry.map((item) => item.name))
-    : [];
 
   const nights = cookingNights(mealsPerWeek, cookingDays);
   const plan = await planWeek({
@@ -42,7 +38,6 @@ export async function generatePlan(): Promise<PlanFormState> {
     householdSize,
     preferences,
     pantry,
-    mealDbCandidates: mealDbCandidates.map((candidate) => candidate.title),
     // Asking again should bring different dinners, not the same ones.
     avoid: shownPlan?.meals.map((meal) => meal.title),
   });
