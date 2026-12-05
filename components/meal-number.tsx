@@ -17,7 +17,8 @@ export function MealNumber({
   className,
 }: {
   position: number;
-  size?: "sm" | "md";
+  /** "lg" is the dinner card's dot, written 01, 02, … */
+  size?: "sm" | "md" | "lg";
   className?: string;
 }) {
   return (
@@ -25,12 +26,14 @@ export function MealNumber({
       aria-hidden
       className={cn(
         "inline-grid shrink-0 place-items-center rounded-full font-semibold tabular-nums",
-        size === "sm" ? "size-5 text-[0.65rem]" : "size-8 text-sm",
+        size === "sm" && "size-5 text-[0.65rem]",
+        size === "md" && "size-8 text-sm",
+        size === "lg" && "size-10 text-sm",
         TONES[position % TONES.length],
         className,
       )}
     >
-      {position + 1}
+      {size === "lg" ? String(position + 1).padStart(2, "0") : position + 1}
     </span>
   );
 }

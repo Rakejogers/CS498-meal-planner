@@ -27,3 +27,26 @@ test("users can plan their week, keep it, and swap in different dinners", async 
   await expect(dinners.first().getByRole("heading")).not.toHaveText(firstDinner, generated);
   await expect(dinners).toHaveCount(4);
 });
+
+test("swapping a dinner changes only that one", async ({ page, user }) => {
+  void user;
+  test.slow();
+
+  await page.getByRole("button", { name: "Plan my week" }).click();
+  const dinners = page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+  const [made, swapped] = [dinners.nth(0), dinners.nth(1)];
+  await made.getByRole("button", { name: "I made this" }).click({ timeout: 60_000 });
+  await expect(made.getByText("Made", { exact: true })).toBeVisible();
+  // A made dinner can't be swapped.
+  await expect(made.getByRole("button", { name: /^Swap/ })).toHaveCount(0);
+
+  const title = await swapped.getByRole("heading").innerText();
+  const link = await swapped.getByRole("link", { name: title }).getAttribute("href");
+  await swapped.getByRole("button", { name: `Swap ${title}` }).click();
+  await expect(swapped.getByRole("heading")).not.toHaveText(title, { timeout: 60_000 });
+
+  // The rest of the week is untouched, and the swapped dinner keeps its link.
+  await expect(dinners).toHaveCount(4);
+  await expect(made.getByText("Made", { exact: true })).toBeVisible();
+  await expect(swapped.getByRole("link")).toHaveAttribute("href", link!);
+});

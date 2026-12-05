@@ -36,6 +36,14 @@ const UNIT_FAMILIES: Record<Unit, { family: string; factor: number }> = {
   bunch: { family: "bunch", factor: 1 },
 };
 
+/** Converts an amount into another unit of the same kind, or null when that needs a density. */
+export function convertQuantity(quantity: number, from: Unit, to: Unit) {
+  const source = UNIT_FAMILIES[from];
+  const target = UNIT_FAMILIES[to];
+  if (source.family !== target.family) return null;
+  return (quantity * source.factor) / target.factor;
+}
+
 /**
  * Combines the ingredients of `meals` into one list, sorted by name. Names
  * match on case and spacing only, so garlic and garlic powder stay separate.
