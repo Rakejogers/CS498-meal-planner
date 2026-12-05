@@ -124,7 +124,7 @@ export function parsePantryForm(formData: FormData) {
 }
 
 /** Keeps pantry names in the same normalized form as other food inputs. */
-export function pantryNameSet(names: Iterable<string>) {
+function pantryNameSet(names: Iterable<string>) {
   const foods = new Set<string>();
   for (const name of names) {
     const normalized = normalizeFood(name);

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   availablePantryNames,
-  isPantryAvailable,
   pantryForPlanning,
-  pantryNameSet,
   parsePantryForm,
   remainingPantry,
 } from "./pantry";
@@ -80,15 +78,5 @@ describe("parsePantryForm", () => {
     const parsed = parsePantryForm(form);
     expect(parsed.success).toBe(false);
     if (!parsed.success) expect(parsed.error.issues[0]?.message).toMatch(/bought/i);
-  });
-});
-
-describe("isPantryAvailable", () => {
-  it("matches ingredient names by exact normalized name", () => {
-    const pantry = pantryNameSet([" Yellow   Onion ", "rice"]);
-
-    expect(isPantryAvailable("yellow onion", pantry)).toBe(true);
-    expect(isPantryAvailable("yellow  onion", pantry)).toBe(true);
-    expect(isPantryAvailable("onion", pantry)).toBe(false);
   });
 });

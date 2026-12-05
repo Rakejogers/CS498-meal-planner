@@ -18,7 +18,7 @@ export type GroceryItem = {
 // Amounts in the same family add up; `factor` converts to the family's base
 // unit (grams or milliliters). Never convert volume into weight: that needs a
 // density per ingredient. Cups and spoons are US measures.
-export const UNIT_FAMILIES: Record<Unit, { family: string; factor: number }> = {
+const UNIT_FAMILIES: Record<Unit, { family: string; factor: number }> = {
   g: { family: "weight", factor: 1 },
   kg: { family: "weight", factor: 1000 },
   oz: { family: "weight", factor: 28.349523125 },

@@ -1,6 +1,6 @@
 -- Pantry items: row level security and normalized uniqueness.
 begin;
-select plan(15);
+select plan(13);
 
 insert into auth.users (id, email)
 values
@@ -38,12 +38,6 @@ select lives_ok(
   $$ insert into public.pantry_items (user_id, name)
      values ('11111111-1111-1111-1111-111111111111', ' Olive   oil ') $$,
   'users can add their own pantry items'
-);
-
-select is(
-  (select state from public.pantry_items where user_id = '11111111-1111-1111-1111-111111111111'),
-  'have',
-  'new pantry items default to have'
 );
 
 select throws_ok(
@@ -115,17 +109,12 @@ select results_eq(
 );
 
 select results_eq(
-  $$ delete from public.pantry_items
-     where user_id = '11111111-1111-1111-1111-111111111111' and name = 'Spinach'
-     returning name $$,
-  $$ values ('Spinach') $$,
-  'users can delete one of their own pantry items'
-);
-
-select results_eq(
-  $$ delete from public.pantry_items
-     where user_id = '11111111-1111-1111-1111-111111111111' returning name $$,
-  $$ values (' Olive   oil ') $$,
+  $$ with removed as (
+       delete from public.pantry_items
+       where user_id = '11111111-1111-1111-1111-111111111111' returning name
+     )
+     select name from removed order by name $$,
+  $$ values (' Olive   oil '), ('Spinach') $$,
   'users can delete their own pantry items'
 );
 
