@@ -32,6 +32,23 @@ describe("approvedCartItems", () => {
     ).toEqual([{ upc: "111", quantity: 2 }]);
   });
 
+  it("buys as many packages as each ingredient needs", () => {
+    expect(
+      approvedCartItems(
+        [
+          { name: "yellow onion", upc: "111" },
+          { name: "chicken thighs", upc: "222" },
+        ],
+        onList,
+        matches,
+        new Map([["chicken thighs", 3]]),
+      ),
+    ).toEqual([
+      { upc: "111", quantity: 1 },
+      { upc: "222", quantity: 3 },
+    ]);
+  });
+
   it("refuses a product that wasn't a match for that ingredient", () => {
     expect(approvedCartItems([{ name: "yellow onion", upc: "999" }], onList, matches)).toBeNull();
   });

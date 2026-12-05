@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { generatePlan } from "@/app/(app)/dashboard/actions";
 import { APP_HOME } from "@/lib/auth";
-import { requireUser, saveFoodPreferences, saveHousehold } from "@/lib/data";
+import { requireUser, saveFoodPreferences, saveHousehold, stockPantry } from "@/lib/data";
 import { parseHouseholdForm } from "@/lib/household";
 import { parseFoodPreferencesForm } from "@/lib/preferences";
+import { mergeIntoPantry, parsePantryDraft } from "@/lib/restock";
 import { createClient } from "@/lib/supabase/server";
 
 export type OnboardingFormState = {
@@ -39,10 +40,19 @@ export async function completeOnboarding(
     if (!household.success) return { error: household.error.issues[0].message };
     const preferences = parseFoodPreferencesForm(formData);
     if (!preferences.success) return { error: preferences.error.issues[0].message };
+    const pantry = parsePantryDraft(formData);
+    if (!pantry) return { error: "Your kitchen list changed. Please try again." };
 
     // Answers first: a retry after a partial failure just saves them again.
     if (!(await saveHousehold(household.data)).ok) return { error: SAVE_FAILED };
     if (!(await saveFoodPreferences(preferences.data)).ok) return { error: SAVE_FAILED };
+    // Before the first plan, so it can cook from what's already there. A new
+    // account has no pantry yet, and reading it here would leave the plan below
+    // with this request's cached, empty copy.
+    if (pantry.length > 0) {
+      const writes = mergeIntoPantry([], pantry, { mode: "set" });
+      if (!(await stockPantry(writes)).ok) return { error: SAVE_FAILED };
+    }
   }
   if (!(await markOnboarded()).ok) return { error: SAVE_FAILED };
 

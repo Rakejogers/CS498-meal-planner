@@ -6,12 +6,14 @@ test("cooking with the last of a pantry item leaves it out", async ({ page, user
   test.slow();
 
   await page.goto("/pantry");
-  await page.getByLabel("Ingredient").fill("Rice");
-  await page.getByLabel("Amount").fill("1");
-  await page.getByLabel("Unit").selectOption("cup");
-  await page.getByRole("button", { name: "Add to pantry" }).click();
-  const rice = page.getByRole("list", { name: "Pantry items" }).getByRole("listitem");
-  await expect(rice.getByRole("heading", { name: "Rice" })).toBeVisible();
+  await page.getByRole("button", { name: "Add by hand" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Ingredient").fill("Rice");
+  await dialog.getByLabel("Amount").fill("1");
+  await dialog.getByLabel("Unit").selectOption("cup");
+  await dialog.getByRole("button", { name: "Add to pantry" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit rice" })).toBeVisible();
 
   // The test planner's dinners each use a cup of rice.
   await page.goto("/dashboard");
@@ -25,5 +27,8 @@ test("cooking with the last of a pantry item leaves it out", async ({ page, user
 
   // The last of an item leaves it out, and the pantry still opens.
   await page.goto("/pantry");
-  await expect(rice.getByRole("button", { name: "Out", pressed: true })).toBeVisible();
+  await page.getByText("Out of stock (1)").click();
+  await expect(
+    page.getByRole("list", { name: "Out of stock" }).getByRole("button", { name: "Edit rice" }),
+  ).toBeVisible();
 });

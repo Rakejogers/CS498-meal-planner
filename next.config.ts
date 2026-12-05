@@ -19,6 +19,11 @@ const nextConfig: NextConfig = {
     // refetch it and flash its loading skeleton. Keep visited pages for 5 min.
     // Server actions that call revalidatePath clear this cache right away.
     staleTimes: { dynamic: 300 },
+    serverActions: {
+      // Kitchen photos (readKitchenPhotos). The browser shrinks them to about
+      // 0.5 MB each first, and Vercel caps a request at 4.5 MB.
+      bodySizeLimit: "4mb",
+    },
   },
 };
 

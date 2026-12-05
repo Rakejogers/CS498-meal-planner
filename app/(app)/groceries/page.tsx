@@ -3,28 +3,50 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { getMealPlan, getProfile } from "@/lib/data";
-import { combineGroceries } from "@/lib/groceries";
+import { GroceryArrival } from "@/components/grocery-arrival";
+import {
+  getLatestGroceryTrip,
+  getMealPlan,
+  getPantryItems,
+  getPendingGroceryTrip,
+  getProfile,
+} from "@/lib/data";
 import { isKrogerConfigured } from "@/lib/kroger/client";
 import { matchGroceries } from "@/lib/kroger/match";
 import { isKrogerConnected } from "@/lib/kroger/session";
-import { formatWeekOf, localDate } from "@/lib/meal-plan";
+import { formatWeekOf, localDate, PLAN_TIME_ZONE } from "@/lib/meal-plan";
+import { weekShopping } from "@/lib/shopping";
 import { GroceryList } from "./grocery-list";
 
 export const metadata: Metadata = { title: "Groceries" };
 
-// Everything the week's dinners call for, in one list. It follows the meal
-// plan, so planning new dinners changes it too.
+// What the week's dinners still need after the pantry, in one list. It follows
+// the meal plan and the pantry, so changing either changes it too.
 export default async function GroceriesPage() {
-  const [plan, { krogerStore }, connected] = await Promise.all([
-    getMealPlan(localDate(new Date())),
+  const today = localDate(new Date());
+  const [plan, { krogerStore }, connected, pendingTrip, pantry] = await Promise.all([
+    getMealPlan(today),
     getProfile(),
     isKrogerConnected(),
+    getPendingGroceryTrip(),
+    getPantryItems(),
   ]);
+  const lastTrip = plan && !pendingTrip ? await getLatestGroceryTrip(plan.id) : null;
+  const stockedOn =
+    lastTrip?.status === "stocked" && lastTrip.settledAt
+      ? new Date(lastTrip.settledAt).toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "short",
+          day: "numeric",
+          timeZone: PLAN_TIME_ZONE,
+        })
+      : null;
   const cooks = plan?.meals ?? [];
   const dinners = cooks.reduce((sum, meal) => sum + meal.nights, 0);
-  const items = plan ? combineGroceries(plan.meals) : [];
-  // Not awaited: the product search streams in after the list renders.
+  const items = plan ? weekShopping(plan.meals, pantry) : [];
+  const covered = items.filter((item) => item.status === "have").length;
+  // Not awaited: the product search streams in after the list renders. It
+  // covers the whole week, so anything put back on the list has a product.
   const matches =
     plan && krogerStore && isKrogerConfigured()
       ? matchGroceries(
@@ -48,9 +70,20 @@ export default async function GroceriesPage() {
             {dinners > cooks.length
               ? `Everything for your ${dinners} dinners, from ${cooks.length} ${cooks.length === 1 ? "cook" : "cooks"}, the week of ${formatWeekOf(plan.weekStart)}.`
               : `Everything for your ${plan.meals.length} ${plan.meals.length === 1 ? "dinner" : "dinners"} the week of ${formatWeekOf(plan.weekStart)}.`}
+            {covered > 0 &&
+              ` ${covered} ${covered === 1 ? "thing is" : "things are"} already in your kitchen.`}
           </p>
+          {pendingTrip && (
+            <GroceryArrival
+              key={pendingTrip.id}
+              trip={pendingTrip}
+              today={today}
+              className="mt-8"
+            />
+          )}
           <GroceryList
             planId={plan.id}
+            storeTrip={pendingTrip ? null : { stockedOn: stockedOn && `on ${stockedOn}` }}
             meals={plan.meals.map((meal) => meal.title)}
             items={items}
             matches={matches}
