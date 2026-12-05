@@ -4,6 +4,7 @@ import { cache } from "react";
 import { z } from "zod";
 import {
   addDays,
+  AISLES,
   currentWeekStart,
   savedIngredientsSchema,
   UNITS,
@@ -16,9 +17,9 @@ import {
   remainingPantry,
   type PantryDetails,
   type PantryItem,
-  type PantryState,
 } from "@/lib/pantry";
 import type { Household } from "@/lib/household";
+import { parseItems, tripItemSchema, type PantryWrite } from "@/lib/restock";
 import type { KrogerStore } from "@/lib/kroger/stores";
 import { googleAvatarUrl } from "@/lib/auth";
 import {
@@ -178,7 +179,7 @@ export const getPantryItems = cache(async (): Promise<PantryItem[]> => {
 
   const { data, error } = await supabase
     .from("pantry_items")
-    .select("id, name, state, quantity, unit, bought_on, expires_on, opened_on")
+    .select("id, name, state, quantity, unit, aisle, bought_on, expires_on, opened_on")
     .eq("user_id", user.sub)
     .order("name");
 
@@ -193,6 +194,7 @@ function toPantryItem(item: {
   state: string;
   quantity: number | string;
   unit: string;
+  aisle: string;
   bought_on: string | null;
   expires_on: string | null;
   opened_on: string | null;
@@ -204,6 +206,7 @@ function toPantryItem(item: {
     // Zero once "I made this" uses the last of it.
     quantity: z.number().nonnegative().parse(Number(item.quantity)),
     unit: z.enum(UNITS).parse(item.unit),
+    aisle: z.enum(AISLES).catch("other").parse(item.aisle),
     boughtOn: item.bought_on,
     expiresOn: item.expires_on,
     openedOn: item.opened_on,
@@ -239,21 +242,6 @@ export async function updatePantryItem(id: string, item: PantryDetails) {
     .select("id");
   if (error || !data?.length) return { ok: false, reason: pantryWriteError(error) ?? "failed" };
   return { ok: true, reason: null };
-}
-
-/** Changes only the have / low / out / unsure state. */
-export async function setPantryItemState(id: string, state: PantryState) {
-  const user = await requireUser();
-  if (!z.guid().safeParse(id).success) return { ok: false };
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("pantry_items")
-    .update({ state })
-    .eq("id", id)
-    .eq("user_id", user.sub)
-    .select("id");
-  if (error) console.error("setPantryItemState failed:", error.message);
-  return { ok: !error && Boolean(data?.length) };
 }
 
 /** Removes one pantry item owned by the signed-in user. */
@@ -314,10 +302,138 @@ function pantryFields(item: PantryDetails) {
     state: item.state,
     quantity: item.quantity,
     unit: item.unit,
+    aisle: item.aisle,
     bought_on: item.boughtOn,
     expires_on: item.expiresOn,
     opened_on: item.openedOn,
   };
+}
+
+/**
+ * Writes many pantry items at once, each merged into the item with the same
+ * name (see mergeIntoPantry in lib/restock.ts). With `tripId`, also marks that
+ * grocery trip stocked; "handled" means it already was, so nothing was added.
+ */
+export async function stockPantry(items: PantryWrite[], tripId?: string) {
+  await requireUser();
+  if (items.length === 0 && !tripId) return { ok: true, reason: null };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("stock_pantry", {
+    p_items: items.map(pantryFields),
+    p_trip_id: tripId,
+  });
+  if (!error) return { ok: true, reason: null };
+  console.error("stockPantry failed:", error.message);
+  return { ok: false, reason: error.code === "P0002" ? ("handled" as const) : ("failed" as const) };
+}
+
+// ---------------------------------------------------------------------------
+// Grocery trips: what the user bought, until they confirm it came home.
+// ---------------------------------------------------------------------------
+
+const TRIP_COLUMNS = "id, meal_plan_id, source, items, status, created_at, settled_at";
+
+function toGroceryTrip(trip: {
+  id: string;
+  meal_plan_id: string | null;
+  source: string;
+  items: unknown;
+  status: string;
+  created_at: string;
+  settled_at: string | null;
+}) {
+  return {
+    id: trip.id,
+    planId: trip.meal_plan_id,
+    source: trip.source === "kroger" ? ("kroger" as const) : ("store" as const),
+    items: parseItems(tripItemSchema, trip.items),
+    status: trip.status as "pending" | "stocked" | "dismissed",
+    createdAt: trip.created_at,
+    settledAt: trip.settled_at,
+  };
+}
+
+export type GroceryTrip = ReturnType<typeof toGroceryTrip>;
+
+/** The signed-in user's oldest grocery trip still waiting to be confirmed, or null. */
+export const getPendingGroceryTrip = cache(async (): Promise<GroceryTrip | null> => {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_trips")
+    .select(TRIP_COLUMNS)
+    .eq("user_id", user.sub)
+    .eq("status", "pending")
+    .order("created_at")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toGroceryTrip(data) : null;
+});
+
+/** The newest grocery trip for one of the signed-in user's plans, or null. */
+export const getLatestGroceryTrip = cache(async (planId: string): Promise<GroceryTrip | null> => {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_trips")
+    .select(TRIP_COLUMNS)
+    .eq("user_id", user.sub)
+    .eq("meal_plan_id", planId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toGroceryTrip(data) : null;
+});
+
+/** One of the signed-in user's grocery trips, or null. */
+export async function getGroceryTrip(id: string): Promise<GroceryTrip | null> {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("grocery_trips")
+    .select(TRIP_COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toGroceryTrip(data) : null;
+}
+
+/** Records groceries the signed-in user bought, waiting for them to confirm they arrived. */
+export async function createGroceryTrip(trip: {
+  planId: string | null;
+  source: GroceryTrip["source"];
+  items: GroceryTrip["items"];
+}) {
+  const user = await requireUser();
+  if (trip.items.length === 0) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase.from("grocery_trips").insert({
+    user_id: user.sub,
+    meal_plan_id: trip.planId,
+    source: trip.source,
+    items: trip.items,
+  });
+  if (error) console.error("createGroceryTrip failed:", error.message);
+  return { ok: !error };
+}
+
+/** Marks a pending trip as not bought after all, so it stops asking. */
+export async function dismissGroceryTrip(id: string) {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("grocery_trips")
+    .update({ status: "dismissed", settled_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .eq("status", "pending");
+  if (error) console.error("dismissGroceryTrip failed:", error.message);
+  return { ok: !error };
 }
 
 /**

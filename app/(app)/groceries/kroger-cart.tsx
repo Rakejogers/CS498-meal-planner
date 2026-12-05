@@ -6,15 +6,17 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KROGER_CART_URL } from "@/lib/kroger/approval";
+import type { GroceryItem } from "@/lib/groceries";
 import type { GroceryProductMatch } from "@/lib/kroger/grocery-match";
+import { packagesNeeded } from "@/lib/shopping";
 import { cn, sentenceCase } from "@/lib/utils";
 import { addApprovedGroceries, type CartFormState } from "./actions";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-function productPrice(match: GroceryProductMatch) {
+function productPrice(match: GroceryProductMatch, packages: number) {
   const price = match.product?.promoPrice ?? match.product?.price;
-  return price == null ? null : money.format(price);
+  return price == null ? null : money.format(price * packages);
 }
 
 /**
@@ -26,11 +28,14 @@ export function KrogerCart({
   planId,
   matches,
   connected,
+  listed,
 }: {
   planId: string;
   /** Null until a Kroger store is chosen. */
   matches: Promise<GroceryProductMatch[]> | null;
   connected: boolean;
+  /** What's on the grocery list, with the amounts still to buy. Only these go to the cart. */
+  listed: readonly GroceryItem[];
 }) {
   if (!matches) {
     return (
@@ -58,7 +63,13 @@ export function KrogerCart({
       }
     >
       {/* Keyed by plan, so a new plan's products start out approved. */}
-      <ProductReview key={planId} planId={planId} matches={matches} connected={connected} />
+      <ProductReview
+        key={planId}
+        planId={planId}
+        matches={matches}
+        connected={connected}
+        listed={listed}
+      />
     </Suspense>
   );
 }
@@ -67,25 +78,34 @@ function ProductReview({
   planId,
   matches: matchesPromise,
   connected,
+  listed,
 }: {
   planId: string;
   matches: Promise<GroceryProductMatch[]>;
   connected: boolean;
+  listed: readonly GroceryItem[];
 }) {
-  const matches = use(matchesPromise);
+  // The search covers the whole week, so items put back from the pantry have
+  // products too; only what's on the list right now is offered.
+  const toBuy = new Map(listed.map((item) => [item.name, item.amounts]));
+  const matches = use(matchesPromise).filter((match) => toBuy.has(match.name));
   const matched = matches.filter((match) => match.product);
   const unmatched = matches.filter((match) => !match.product);
-  const [approved, setApproved] = useState(() => new Set(matched.map((match) => match.name)));
+  // Everything starts approved, including items added to the list later.
+  const [rejected, setRejected] = useState(() => new Set<string>());
+  // How many of each product cover what's left to buy; the server works it out again.
+  const packages = (match: GroceryProductMatch) =>
+    packagesNeeded(toBuy.get(match.name) ?? [], match.product?.size ?? null);
   const [state, formAction, pending] = useActionState<CartFormState, FormData>(
     addApprovedGroceries,
     {},
   );
 
-  const chosen = matched.filter((match) => approved.has(match.name) && match.product);
+  const chosen = matched.filter((match) => !rejected.has(match.name) && match.product);
   const payload = chosen.map((match) => ({ name: match.name, upc: match.product!.upc }));
 
   const toggle = (name: string) => {
-    setApproved((current) => {
+    setRejected((current) => {
       const next = new Set(current);
       if (!next.delete(name)) next.add(name);
       return next;
@@ -103,8 +123,9 @@ function ProductReview({
       {matched.length > 0 && (
         <ul aria-label="Products to approve" className="mt-4 divide-y">
           {matched.map((match) => {
-            const checked = approved.has(match.name);
-            const price = productPrice(match);
+            const checked = !rejected.has(match.name);
+            const count = packages(match);
+            const price = productPrice(match, count);
             return (
               <li key={match.name}>
                 <label className="flex cursor-pointer items-start gap-3 py-3">
@@ -119,6 +140,7 @@ function ProductReview({
                       {sentenceCase(match.name)}
                     </span>
                     <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
+                      {count > 1 && <span className="font-medium text-foreground">{count} × </span>}
                       {[match.product?.brand, match.product?.name, match.product?.size]
                         .filter(Boolean)
                         .join(" · ")}

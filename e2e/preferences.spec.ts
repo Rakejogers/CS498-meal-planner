@@ -38,6 +38,8 @@ test("new users set their household, dinners per week, and food preferences duri
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("Surprise me").click();
   await page.getByText("Up to 30 min").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  // The kitchen step is optional too.
   await page.getByRole("button", { name: "Start planning" }).click();
 
   // Finishing plans the first week from these answers: three dinners for four.

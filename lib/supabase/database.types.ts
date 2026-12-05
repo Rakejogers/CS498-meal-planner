@@ -37,6 +37,26 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"grocery_trips": {
+                  Row: {
+                    "created_at": string,"id": string,"items": NonNullable<Json>,"meal_plan_id": string | null,"settled_at": string | null,"source": string,"status": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"items": NonNullable<Json>,"meal_plan_id"?: string | null,"settled_at"?: string | null,"source": string,"status"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"items"?: NonNullable<Json>,"meal_plan_id"?: string | null,"settled_at"?: string | null,"source"?: string,"status"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "grocery_trips_meal_plan_id_fkey"
+      columns: ["meal_plan_id"]
+isOneToOne: false
+      referencedRelation: "meal_plans"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"meal_plans": {
                   Row: {
                     "created_at": string,"id": string,"updated_at": string,"user_id": string,"week_start": string
@@ -81,14 +101,14 @@ export type Database = {
                   ]
                 },"pantry_items": {
                   Row: {
-                    "bought_on": string | null,"created_at": string,"expires_on": string | null,"id": string,"name": string,"opened_on": string | null,"quantity": number,"state": string,"unit": string,"updated_at": string,"user_id": string
+                    "aisle": string,"bought_on": string | null,"created_at": string,"expires_on": string | null,"id": string,"name": string,"opened_on": string | null,"quantity": number,"state": string,"unit": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bought_on"?: string | null,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"name": string,"opened_on"?: string | null,"quantity"?: number,"state"?: string,"unit"?: string,"updated_at"?: string,"user_id": string
+                    "aisle"?: string,"bought_on"?: string | null,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"name": string,"opened_on"?: string | null,"quantity"?: number,"state"?: string,"unit"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "bought_on"?: string | null,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"name"?: string,"opened_on"?: string | null,"quantity"?: number,"state"?: string,"unit"?: string,"updated_at"?: string,"user_id"?: string
+                    "aisle"?: string,"bought_on"?: string | null,"created_at"?: string,"expires_on"?: string | null,"id"?: string,"name"?: string,"opened_on"?: string | null,"quantity"?: number,"state"?: string,"unit"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -135,6 +155,9 @@ isOneToOne: false
           Functions: {
             "save_meal_plan":
 { Args: { "p_meals": Json,"p_week_start": string }; Returns: string
+                           },
+"stock_pantry":
+{ Args: { "p_items": Json,"p_trip_id"?: string }; Returns: undefined
                            }
           }
           Enums: {

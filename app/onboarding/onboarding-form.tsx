@@ -9,6 +9,7 @@ import {
   Globe,
   Heart,
   Loader2,
+  Refrigerator,
   Salad,
   ShieldCheck,
   ThumbsDown,
@@ -22,6 +23,7 @@ import {
 } from "@/components/food-preferences-fields";
 import { CookingDaysField } from "@/components/cooking-days-field";
 import { HouseholdSizeField } from "@/components/household-size-field";
+import { KitchenCapture } from "@/components/kitchen-capture";
 import { MealsPerWeekField } from "@/components/meals-per-week-field";
 import { Button } from "@/components/ui/button";
 import type { Household } from "@/lib/household";
@@ -31,7 +33,7 @@ import { completeOnboarding, type OnboardingFormState } from "./actions";
 import { PlanningScreen } from "./planning-screen";
 
 type Step = {
-  field: "householdSize" | "mealsPerWeek" | FoodPreferencesSection;
+  field: "householdSize" | "mealsPerWeek" | FoodPreferencesSection | "kitchen";
   icon: LucideIcon;
   tile: string;
   eyebrow: string;
@@ -115,6 +117,15 @@ const STEPS: Step[] = [
     title: "How do you like to cook?",
     intro: "How adventurous dinners should be, and how long you want to spend on a weeknight.",
   },
+  {
+    field: "kitchen",
+    icon: Refrigerator,
+    tile: "bg-sky-soft text-sky-ink",
+    eyebrow: "Your kitchen",
+    title: "What's already in your kitchen?",
+    intro:
+      "Snap your fridge or shelves, describe what you have, or tap your staples. Your first week will use it up first.",
+  },
 ];
 
 export function OnboardingForm({
@@ -155,7 +166,8 @@ export function OnboardingForm({
 
   const { field, icon: Icon, tile, eyebrow, title, intro } = STEPS[step];
   const last = step === STEPS.length - 1;
-  const preferenceStep = field !== "householdSize" && field !== "mealsPerWeek";
+  const preferenceStep =
+    field !== "householdSize" && field !== "mealsPerWeek" && field !== "kitchen";
   const entrance =
     direction === "forward"
       ? "animate-step-forward"
@@ -243,6 +255,9 @@ export function OnboardingForm({
               only={preferenceStep ? field : "eatingStyle"}
               sectionClassName={fieldEntrance}
             />
+          </div>
+          <div hidden={field !== "kitchen"} className={fieldEntrance}>
+            <KitchenCapture />
           </div>
         </div>
 
