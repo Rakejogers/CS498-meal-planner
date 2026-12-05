@@ -163,19 +163,17 @@ select results_eq(
 select lives_ok(
   $$ select public.save_meal_plan('2026-11-02', '[
        {"title": "Chili", "summary": "", "total_minutes": 40, "servings": 2, "nights": 3,
-        "counts_for_groceries": true,
         "ingredients": [{"name": "beans", "quantity": 3, "unit": "can"}], "steps": ["Simmer."]},
-       {"title": "Leftovers: Chili", "summary": "", "total_minutes": 15, "servings": 2,
-        "nights": 1, "counts_for_groceries": false,
-        "ingredients": [{"name": "beans", "quantity": 1, "unit": "can"}], "steps": ["Reheat."]}
+       {"title": "Tacos", "summary": "", "total_minutes": 20, "servings": 2,
+        "ingredients": [{"name": "tortillas", "quantity": 6, "unit": "each"}], "steps": ["Warm."]}
      ]') $$,
-  'a meal-prep plan can mark leftover nights'
+  'a meal-prep plan saves how many nights each cook covers'
 );
 
 select results_eq(
-  $$ select title, nights, counts_for_groceries from public.planned_meals order by position $$,
-  $$ values ('Chili', 3::smallint, true), ('Leftovers: Chili', 1::smallint, false) $$,
-  'leftover nights stay off the grocery list'
+  $$ select title, nights from public.planned_meals order by position $$,
+  $$ values ('Chili', 3::smallint), ('Tacos', 1::smallint) $$,
+  'a cook without nights covers one dinner'
 );
 
 select throws_ok(

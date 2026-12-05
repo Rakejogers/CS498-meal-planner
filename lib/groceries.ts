@@ -49,13 +49,9 @@ export function convertQuantity(quantity: number, from: Unit, to: Unit) {
  * match on case and spacing only, so garlic and garlic powder stay separate.
  * An amount keeps the unit it was first listed in.
  */
-export function combineGroceries(
-  meals: readonly (Pick<Meal, "ingredients"> & { countsForGroceries?: boolean })[],
-) {
+export function combineGroceries(meals: readonly Pick<Meal, "ingredients">[]) {
   const items = new Map<string, GroceryItem>();
   meals.forEach((meal, position) => {
-    // Leftover nights repeat a batch that is already on the cook card.
-    if (meal.countsForGroceries === false) return;
     for (const ingredient of meal.ingredients) {
       const name = normalizeFood(ingredient.name);
       let item = items.get(name);

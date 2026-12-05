@@ -64,9 +64,7 @@ export default async function MealPage({ params }: PageProps<"/meals/[id]">) {
             {meal.ingredients.length} ingredients
           </Badge>
           {meal.nights > 1 && <Badge tone="plum">One cook, eat it again later</Badge>}
-          {meal.countsForGroceries && (
-            <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
-          )}
+          <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
         </div>
       </header>
 

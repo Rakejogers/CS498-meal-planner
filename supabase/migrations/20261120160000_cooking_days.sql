@@ -23,21 +23,17 @@ alter table public.profiles
 
 grant update (cooking_days) on public.profiles to authenticated;
 
--- A cooking session covers `nights` dinners. Leftover rows repeat the recipe
--- on the week so each night has a card, but they stay off the grocery list.
+-- A planned meal is one cook that feeds `nights` dinners; its ingredient
+-- amounts already cover all of them. A swap keeps the nights of the meal it
+-- replaces, so they never change after the plan is saved.
 alter table public.planned_meals
   add column nights smallint not null default 1
   check (nights between 1 and 7);
 
-alter table public.planned_meals
-  add column counts_for_groceries boolean not null default true;
+grant insert (nights) on public.planned_meals to authenticated;
 
-grant insert (nights, counts_for_groceries) on public.planned_meals to authenticated;
-grant update (nights, counts_for_groceries) on public.planned_meals to authenticated;
-
--- Same save as before, plus how many nights a cook covers and whether the row
--- belongs on the grocery list. Missing keys keep the old behavior: one night,
--- and it counts.
+-- Same save as before, plus how many nights each cook covers. A missing key
+-- means one night.
 create or replace function public.save_meal_plan(p_week_start date, p_meals jsonb)
 returns uuid
 language plpgsql
@@ -59,7 +55,7 @@ begin
 
   insert into public.planned_meals
     (meal_plan_id, position, title, summary, total_minutes, servings, ingredients, steps,
-     nights, counts_for_groceries)
+     nights)
   select
     plan_id,
     (meals.ordinality - 1)::smallint,
@@ -69,8 +65,7 @@ begin
     (meals.meal ->> 'servings')::smallint,
     meals.meal -> 'ingredients',
     meals.meal -> 'steps',
-    coalesce((meals.meal ->> 'nights')::smallint, 1),
-    coalesce((meals.meal ->> 'counts_for_groceries')::boolean, true)
+    coalesce((meals.meal ->> 'nights')::smallint, 1)
   from jsonb_array_elements(p_meals) with ordinality as meals (meal, ordinality);
 
   return plan_id;

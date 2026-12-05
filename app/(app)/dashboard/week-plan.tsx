@@ -23,10 +23,9 @@ export function WeekPlan({
   cookingDays: number;
 }) {
   const [state, formAction, pending] = useActionState<PlanFormState>(generatePlan, {});
-  // Older plans also stored a card per leftover night. The week lists the cooks.
-  const cookedMeals = plan?.meals.filter((meal) => meal.countsForGroceries) ?? [];
-  const coveredDinners = cookedMeals.reduce((sum, meal) => sum + meal.nights, 0);
-  const prepping = plan ? coveredDinners > cookedMeals.length : cookingDays < mealsPerWeek;
+  const cooks = plan?.meals ?? [];
+  const coveredDinners = cooks.reduce((sum, meal) => sum + meal.nights, 0);
+  const prepping = plan ? coveredDinners > cooks.length : cookingDays < mealsPerWeek;
 
   const planButton = (
     <form action={formAction}>
@@ -56,7 +55,7 @@ export function WeekPlan({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
           <p className="text-lg text-muted-foreground">
             {prepping
-              ? `${cookedMeals.length} ${cookedMeals.length === 1 ? "meal" : "meals"}, enough for ${coveredDinners} dinners, the week of ${formatWeekOf(plan.weekStart)}.`
+              ? `${cooks.length} ${cooks.length === 1 ? "meal" : "meals"}, enough for ${coveredDinners} dinners, the week of ${formatWeekOf(plan.weekStart)}.`
               : `Your dinners for the week of ${formatWeekOf(plan.weekStart)}.`}
           </p>
           <div className="flex flex-wrap items-center gap-3">
@@ -92,7 +91,7 @@ export function WeekPlan({
           <DinnerSkeletons count={cookingDays} />
         </>
       ) : (
-        plan && <Dinners meals={cookedMeals} />
+        plan && <Dinners meals={plan.meals} />
       )}
     </div>
   );

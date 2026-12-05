@@ -21,8 +21,8 @@ export default async function GroceriesPage() {
     getProfile(),
     isKrogerConnected(),
   ]);
-  const cooked = plan?.meals.filter((meal) => meal.countsForGroceries) ?? [];
-  const dinners = cooked.reduce((sum, meal) => sum + meal.nights, 0);
+  const cooks = plan?.meals ?? [];
+  const dinners = cooks.reduce((sum, meal) => sum + meal.nights, 0);
   const items = plan ? combineGroceries(plan.meals) : [];
   const matches =
     plan && krogerStore && isKrogerConfigured()
@@ -44,8 +44,8 @@ export default async function GroceriesPage() {
       {plan ? (
         <>
           <p className="mt-3 max-w-xl text-lg text-muted-foreground">
-            {dinners > cooked.length
-              ? `Everything for your ${dinners} dinners, from ${cooked.length} ${cooked.length === 1 ? "cook" : "cooks"}, the week of ${formatWeekOf(plan.weekStart)}.`
+            {dinners > cooks.length
+              ? `Everything for your ${dinners} dinners, from ${cooks.length} ${cooks.length === 1 ? "cook" : "cooks"}, the week of ${formatWeekOf(plan.weekStart)}.`
               : `Everything for your ${plan.meals.length} ${plan.meals.length === 1 ? "dinner" : "dinners"} the week of ${formatWeekOf(plan.weekStart)}.`}
           </p>
           <GroceryList

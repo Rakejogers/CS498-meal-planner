@@ -67,14 +67,14 @@ export type Database = {
                   ]
                 },"planned_meals": {
                   Row: {
-                    "cooked_at": string | null,"counts_for_groceries": boolean,"created_at": string,"id": string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights": number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
+                    "cooked_at": string | null,"created_at": string,"id": string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights": number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cooked_at"?: string | null,"counts_for_groceries"?: boolean,"created_at"?: string,"id"?: string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights"?: number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"id"?: string,"ingredients": NonNullable<Json>,"meal_plan_id": string,"nights"?: number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
                   }
                   Update: {
-                    "cooked_at"?: string | null,"counts_for_groceries"?: boolean,"created_at"?: string,"id"?: string,"ingredients"?: NonNullable<Json>,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"id"?: string,"ingredients"?: NonNullable<Json>,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {

@@ -250,8 +250,6 @@ export async function cookPlannedMeal(id: string) {
   if (!z.guid().safeParse(id).success) return { ok: false };
   const meal = await getPlannedMeal(id);
   if (!meal || meal.cookedAt) return { ok: Boolean(meal) };
-  // Leftover nights are the same batch. Marking the cook is what uses the pantry.
-  if (!meal.countsForGroceries) return { ok: false };
 
   const supabase = await createClient();
   const { data: claimed, error: claimError } = await supabase
@@ -304,7 +302,7 @@ export const getMealPlan = cache(async (today: string) => {
   const { data, error } = await supabase
     .from("meal_plans")
     .select(
-      "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, counts_for_groceries)",
+      "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights)",
     )
     .eq("user_id", user.sub)
     .gte("week_start", currentWeekStart(today))
@@ -339,7 +337,7 @@ export const getPlannedMeal = cache(async (id: string) => {
   const { data, error } = await supabase
     .from("planned_meals")
     .select(
-      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, counts_for_groceries, meal_plans!inner (week_start, user_id)",
+      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, meal_plans!inner (week_start, user_id)",
     )
     .eq("id", id)
     .eq("meal_plans.user_id", user.sub)
@@ -366,7 +364,6 @@ type PlannedMealRow = {
   steps: unknown;
   cooked_at: string | null;
   nights: number;
-  counts_for_groceries: boolean;
 };
 
 function toPlannedMeal(meal: PlannedMealRow) {
@@ -381,7 +378,6 @@ function toPlannedMeal(meal: PlannedMealRow) {
     steps: meal.steps as string[],
     cookedAt: meal.cooked_at,
     nights: meal.nights,
-    countsForGroceries: meal.counts_for_groceries,
   };
 }
 
@@ -403,7 +399,6 @@ export async function saveMealPlan(weekStart: string, meals: DraftMeal[]) {
       ingredients: meal.ingredients,
       steps: meal.steps,
       nights: meal.nights,
-      counts_for_groceries: meal.countsForGroceries,
     })),
   });
   if (error) console.error("saveMealPlan failed:", error.message);

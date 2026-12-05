@@ -31,8 +31,6 @@ export function scaleMealQuantities(meal: Meal, nights: number): Meal {
 export type DraftMeal = Meal & {
   /** How many dinners this cook covers. One, unless this batch is meal prep. */
   nights: number;
-  /** The grocery list buys every cook. Kept so older leftover rows can be skipped. */
-  countsForGroceries: boolean;
 };
 
 /**
@@ -46,7 +44,6 @@ export function mealsForWeek(sessions: readonly Meal[], nights: readonly number[
     return {
       ...scaleMealQuantities(meal, count),
       nights: count,
-      countsForGroceries: true,
     };
   });
 }
