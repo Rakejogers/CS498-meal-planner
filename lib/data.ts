@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
-import { currentWeekStart, savedIngredientsSchema } from "@/lib/meal-plan";
+import { currentWeekStart, savedIngredientsSchema, UNITS, type Meal } from "@/lib/meal-plan";
 import type { DraftMeal } from "@/lib/meal-prep";
 import {
   pantryStateSchema,
@@ -11,7 +11,6 @@ import {
   type PantryItem,
   type PantryState,
 } from "@/lib/pantry";
-import { UNITS } from "@/lib/meal-plan";
 import type { Household } from "@/lib/household";
 import type { KrogerStore } from "@/lib/kroger/stores";
 import { googleAvatarUrl } from "@/lib/auth";
@@ -403,6 +402,33 @@ export async function saveMealPlan(weekStart: string, meals: DraftMeal[]) {
   });
   if (error) console.error("saveMealPlan failed:", error.message);
   return { ok: !error };
+}
+
+/**
+ * Replaces the recipe of one dinner the signed-in user hasn't made yet, keeping
+ * its id, place, and nights. Pass amounts already scaled for those nights.
+ */
+export async function replacePlannedMeal(id: string, meal: Meal) {
+  await requireUser();
+  if (!z.guid().safeParse(id).success) return { ok: false };
+  const supabase = await createClient();
+
+  // RLS limits this to meals in the user's own plans.
+  const { data, error } = await supabase
+    .from("planned_meals")
+    .update({
+      title: meal.title,
+      summary: meal.summary,
+      total_minutes: meal.totalMinutes,
+      servings: meal.servings,
+      ingredients: meal.ingredients,
+      steps: meal.steps,
+    })
+    .eq("id", id)
+    .is("cooked_at", null)
+    .select("id");
+  if (error) console.error("replacePlannedMeal failed:", error.message);
+  return { ok: !error && Boolean(data?.length) };
 }
 
 /**

@@ -56,9 +56,12 @@ export function Dinners({ meals }: { meals: MealPlan["meals"] }) {
               </Badge>
               <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
             </div>
-            <div className="mt-4 flex justify-end">
-              <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
-            </div>
+            {/* A dinner already made has come out of the pantry, so it stays. */}
+            {meal.cookedAt === null && (
+              <div className="mt-4 flex justify-end">
+                <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
+              </div>
+            )}
           </Card>
         </li>
       ))}

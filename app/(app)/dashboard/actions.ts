@@ -8,12 +8,13 @@ import {
   getMealPlan,
   getPantryItems,
   getProfile,
+  replacePlannedMeal,
   saveMealPlan,
 } from "@/lib/data";
 import { mealDbCandidatesFromPantry } from "@/lib/mealdb";
-import { cookingNights, mealsForWeek } from "@/lib/meal-prep";
+import { cookingNights, mealsForWeek, scaleMealQuantities } from "@/lib/meal-prep";
 import { localDate, upcomingWeekStart } from "@/lib/meal-plan";
-import { pantryForPlanning } from "@/lib/pantry";
+import { pantryForPlanning, remainingPantry } from "@/lib/pantry";
 
 export type PlanFormState = {
   error?: string;
@@ -21,7 +22,7 @@ export type PlanFormState = {
 
 const PLAN_FAILED = "We couldn't plan your dinners. Please try again.";
 
-const swapFormSchema = z.object({ mealId: z.string().uuid() });
+const swapFormSchema = z.object({ mealId: z.guid() });
 
 // Everything the plan is based on comes from the signed-in user's saved
 // settings, so the form sends nothing.
@@ -56,7 +57,11 @@ export async function generatePlan(): Promise<PlanFormState> {
   return {};
 }
 
-/** Generates one replacement for a dinner in the signed-in user's current plan. */
+/**
+ * Generates one replacement for a dinner in the signed-in user's current plan
+ * that they haven't made yet. Only that dinner changes, so the others keep their
+ * ids and whether they were made.
+ */
 export async function swapMeal(
   _previousState: PlanFormState,
   formData: FormData,
@@ -65,40 +70,39 @@ export async function swapMeal(
   if (!input.success) return { error: PLAN_FAILED };
 
   const today = localDate(new Date());
-  const [{ householdSize }, preferences, plan] = await Promise.all([
+  const [{ householdSize }, preferences, plan, pantryItems] = await Promise.all([
     getProfile(),
     getFoodPreferences(),
     getMealPlan(today),
+    getPantryItems(),
   ]);
-  const index = plan?.meals.findIndex((meal) => meal.id === input.data.mealId) ?? -1;
-  if (!plan || index < 0) return { error: PLAN_FAILED };
+  const swapped = plan?.meals.find((meal) => meal.id === input.data.mealId);
+  if (!plan || !swapped || swapped.cookedAt) return { error: PLAN_FAILED };
+  const others = plan.meals.filter((meal) => meal !== swapped);
 
   const replacement = await planWeek({
     dinners: 1,
+    nights: [swapped.nights],
     householdSize,
     preferences,
+    // Made dinners already came out of the pantry; the others still will.
+    pantry: remainingPantry(
+      pantryForPlanning(pantryItems),
+      others.filter((meal) => !meal.cookedAt),
+    ).filter((item) => item.quantity > 0),
     avoid: plan.meals.map((meal) => meal.title),
-    shopping: plan.meals
-      .filter((_, mealIndex) => mealIndex !== index)
-      .flatMap((meal) => meal.ingredients.map((ingredient) => ingredient.name)),
+    shopping: others.flatMap((meal) => meal.ingredients.map((ingredient) => ingredient.name)),
   });
   if (!replacement.ok) return { error: PLAN_FAILED };
 
-  const meals = plan.meals.map((meal, mealIndex) => {
-    if (mealIndex === index) return replacement.meals[0];
-    return {
-      title: meal.title,
-      summary: meal.summary,
-      totalMinutes: meal.totalMinutes,
-      servings: meal.servings,
-      ingredients: meal.ingredients,
-      steps: meal.steps,
-    };
-  });
-  const { ok } = await saveMealPlan(plan.weekStart, meals);
+  const { ok } = await replacePlannedMeal(
+    swapped.id,
+    scaleMealQuantities(replacement.meals[0], swapped.nights),
+  );
   if (!ok) return { error: PLAN_FAILED };
 
   revalidatePath("/dashboard");
   revalidatePath("/groceries");
+  revalidatePath(`/meals/${swapped.id}`);
   return {};
 }
