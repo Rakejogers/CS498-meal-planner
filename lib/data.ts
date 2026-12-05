@@ -171,7 +171,8 @@ function toPantryItem(item: {
     id: item.id,
     name: normalizeFood(item.name),
     state: pantryStateSchema.parse(item.state),
-    quantity: z.number().positive().parse(Number(item.quantity)),
+    // Zero once "I made this" uses the last of it.
+    quantity: z.number().nonnegative().parse(Number(item.quantity)),
     unit: z.enum(UNITS).parse(item.unit),
     boughtOn: item.bought_on,
     expiresOn: item.expires_on,
