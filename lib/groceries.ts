@@ -82,7 +82,7 @@ export const AISLE_LABELS: Record<Aisle, string> = {
 };
 
 /** `items` split by aisle, in store order. Aisles with nothing on the list are left out. */
-export function groupByAisle(items: readonly GroceryItem[]) {
+export function groupByAisle<T extends GroceryItem>(items: readonly T[]) {
   return AISLES.map((aisle) => ({
     aisle,
     items: items.filter((item) => item.aisle === aisle),

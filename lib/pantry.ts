@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { convertQuantity } from "@/lib/groceries";
-import { UNITS, type Ingredient, type Unit } from "@/lib/meal-plan";
+import { AISLES, UNITS, type Aisle, type Ingredient, type Unit } from "@/lib/meal-plan";
 import { normalizeFood } from "@/lib/preferences";
 
 export const PANTRY_STATES = [
@@ -19,6 +19,8 @@ export type PantryDetails = {
   state: PantryState;
   quantity: number;
   unit: Unit;
+  /** Where it lives in a grocery store, which groups the pantry page. */
+  aisle: Aisle;
   boughtOn: string | null;
   expiresOn: string | null;
   openedOn: string | null;
@@ -55,7 +57,8 @@ export function remainingPantry(
   const left = stock.map((item) => ({ ...item, name: normalizeFood(item.name) }));
   for (const meal of meals) {
     for (const ingredient of meal.ingredients) {
-      const item = left.find((entry) => entry.name === normalizeFood(ingredient.name));
+      const key = pantryKey(ingredient.name);
+      const item = left.find((entry) => pantryKey(entry.name) === key);
       if (!item || item.quantity <= 0) continue;
       const used = convertQuantity(ingredient.quantity, ingredient.unit, item.unit);
       if (used == null) continue;
@@ -94,6 +97,7 @@ export const pantryFormSchema = z
       .positive("Enter how much you have.")
       .max(9999, "Enter an amount up to 9,999."),
     unit: z.enum(UNITS),
+    aisle: z.enum(AISLES).catch("other"),
     state: pantryStateSchema,
     boughtOn: optionalDate,
     expiresOn: optionalDate,
@@ -116,11 +120,29 @@ export function parsePantryForm(formData: FormData) {
     name: formData.get("name"),
     quantity: formData.get("quantity"),
     unit: formData.get("unit"),
+    aisle: formData.get("aisle"),
     state: formData.get("state") || "have",
     boughtOn: formData.get("boughtOn") ?? "",
     expiresOn: formData.get("expiresOn") ?? "",
     openedOn: formData.get("openedOn") ?? "",
   });
+}
+
+/**
+ * The name a pantry item and a recipe ingredient are matched on: normalized,
+ * with plurals folded, so "eggs" in the pantry covers "egg" in a recipe and
+ * "tomatoes" covers "tomato". Different foods ("garlic" and "garlic powder")
+ * still differ.
+ */
+export function pantryKey(name: string) {
+  return normalizeFood(name)
+    .split(" ")
+    .map((word) => {
+      if (/(o|ch|sh|x)es$/.test(word)) return word.slice(0, -2);
+      if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+      return word;
+    })
+    .join(" ");
 }
 
 /** Keeps pantry names in the same normalized form as other food inputs. */
@@ -140,17 +162,8 @@ export function availablePantryNames(items: Iterable<Pick<PantryItem, "name" | "
   ];
 }
 
-/** Exact normalized match only; broader pantry substitution comes later. */
+/** Whether `name` is one of `availableNames`, matched like pantryKey. */
 export function isPantryAvailable(name: string, availableNames: ReadonlySet<string>) {
-  return availableNames.has(normalizeFood(name));
-}
-
-/** "Nov 2, 2026" for a stored calendar date, without shifting it by time zone. */
-export function formatPantryDate(isoDate: string) {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const key = pantryKey(name);
+  return [...availableNames].some((available) => pantryKey(available) === key);
 }

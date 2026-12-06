@@ -68,7 +68,7 @@ export async function matchGroceries(
 export async function productChoices(names: readonly string[], locationId: string) {
   const choices = await eachName(names, async (name) => {
     const products = await searchProducts(name, locationId, RESULTS_PER_INGREDIENT);
-    return [name, products.map((product) => product.upc)] as const;
+    return [name, products] as const;
   });
   return new Map(choices);
 }
