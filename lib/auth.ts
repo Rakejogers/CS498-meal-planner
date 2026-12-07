@@ -2,8 +2,10 @@
 export const APP_HOME = "/dashboard";
 
 // Anyone can visit these (and anything under them). Every other route needs a
-// signed-in user, so new pages are protected by default.
-const PUBLIC_ROUTES = ["/", "/login", "/auth"];
+// signed-in user, so new pages are protected by default. The native app's API
+// checks its own bearer token (lib/mobile.ts), and the Kroger callback checks
+// the user itself so it can hand an app login back to the app.
+const PUBLIC_ROUTES = ["/", "/login", "/auth", "/api/mobile", "/api/kroger/callback"];
 
 export function isPublicRoute(pathname: string) {
   return PUBLIC_ROUTES.some(
