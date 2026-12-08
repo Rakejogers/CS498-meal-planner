@@ -11,7 +11,7 @@ test("users can plan their week, keep it, and swap in different dinners", async 
 
   await page.getByRole("button", { name: "Plan my week" }).click();
 
-  const dinners = page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+  const dinners = page.getByRole("list", { name: "Dinners" }).getByRole("listitem");
   await expect(dinners).toHaveCount(4, generated);
   // New accounts cook for two.
   await expect(dinners.first()).toContainText("Serves 2");
@@ -36,7 +36,7 @@ test("swapping a dinner changes only that one, and made dinners can be rated", a
   test.slow();
 
   await page.getByRole("button", { name: "Plan my week" }).click();
-  const dinners = page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+  const dinners = page.getByRole("list", { name: "Dinners" }).getByRole("listitem");
   const [made, swapped] = [dinners.nth(0), dinners.nth(1)];
   await made.getByRole("button", { name: "I made this" }).click({ timeout: 60_000 });
   await expect(made.getByText("Made", { exact: true })).toBeVisible();
@@ -62,4 +62,41 @@ test("swapping a dinner changes only that one, and made dinners can be rated", a
   await expect(dinners).toHaveCount(4);
   await expect(made.getByText("Made", { exact: true })).toBeVisible();
   await expect(swapped.getByRole("link")).toHaveAttribute("href", link!);
+});
+
+test("users can plan next week ahead, but no further, and switch between weeks", async ({
+  page,
+  user,
+}) => {
+  void user;
+  test.slow();
+  const generated = { timeout: 60_000 };
+  const weeks = page.getByRole("navigation", { name: "Weeks" });
+  const dinners = page.getByRole("list", { name: "Dinners" }).getByRole("listitem");
+
+  await expect(weeks).toContainText("This week");
+  await page.getByRole("button", { name: "Plan my week" }).click();
+  await expect(dinners).toHaveCount(4, generated);
+  const thisWeeksDinner = await dinners.first().getByRole("heading").innerText();
+
+  await weeks.getByRole("link", { name: "Next week", exact: true }).click();
+  await expect(weeks).toContainText("Next week");
+  // Next week is as far ahead as planning goes.
+  await expect(weeks.getByRole("link", { name: "Next week", exact: true })).toHaveCount(0);
+  await expect(dinners).toHaveCount(0);
+  await page.getByRole("button", { name: "Plan next week" }).click();
+  await expect(dinners).toHaveCount(4, generated);
+  await expect(dinners.first().getByRole("heading")).not.toHaveText(thisWeeksDinner);
+
+  // Each week keeps its own dinners, and its grocery list follows.
+  await page.getByRole("link", { name: "Grocery list" }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Grocery list week" }).getByRole("link", {
+      name: "Next week",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await weeks.getByRole("link", { name: "Back to this week" }).click();
+  await expect(weeks).toContainText("This week");
+  await expect(dinners.first().getByRole("heading")).toHaveText(thisWeeksDinner);
 });

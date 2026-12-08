@@ -10,7 +10,7 @@ This is the foundation everything else builds on:
 
 - Landing page (`/`)
 - Sign in with Google, or email + password (`/login`)
-- A signed-in dashboard (`/dashboard`) that plans a week of dinners around your household and food preferences
+- A signed-in dashboard (`/dashboard`) that plans dinners week by week (this week and next) around your household and food preferences, and keeps past weeks to look back on
 - Tests at every level (unit, component, database, end-to-end) and CI that runs them on every PR
 
 ## Stack

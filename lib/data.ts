@@ -436,6 +436,17 @@ export async function dismissGroceryTrip(id: string) {
   return { ok: !error };
 }
 
+const PLAN_COLUMNS =
+  "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein)";
+
+function toMealPlan(data: { id: string; week_start: string; planned_meals: PlannedMealRow[] }) {
+  return {
+    id: data.id,
+    weekStart: data.week_start,
+    meals: data.planned_meals.map(toPlannedMeal),
+  };
+}
+
 /**
  * The plan the signed-in user is cooking from on `today` (YYYY-MM-DD), with its
  * meals in order: this week's if they have one, otherwise the next one coming
@@ -447,9 +458,7 @@ export const getMealPlan = cache(async (today: string) => {
 
   const { data, error } = await supabase
     .from("meal_plans")
-    .select(
-      "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein)",
-    )
+    .select(PLAN_COLUMNS)
     .eq("user_id", user.sub)
     .gte("week_start", currentWeekStart(today))
     .order("week_start")
@@ -458,13 +467,57 @@ export const getMealPlan = cache(async (today: string) => {
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!data) return null;
+  return data ? toMealPlan(data) : null;
+});
 
-  return {
-    id: data.id,
-    weekStart: data.week_start,
-    meals: data.planned_meals.map(toPlannedMeal),
-  };
+/** The signed-in user's plan for the week starting `weekStart`, or null if they have none. */
+export const getWeekPlan = cache(async (weekStart: string) => {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("meal_plans")
+    .select(PLAN_COLUMNS)
+    .eq("user_id", user.sub)
+    .eq("week_start", weekStart)
+    .order("position", { referencedTable: "planned_meals" })
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? toMealPlan(data) : null;
+});
+
+/** One of the signed-in user's plans by id, or null if there's no such plan or it isn't theirs. */
+export const getMealPlanById = cache(async (id: string) => {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return null;
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("meal_plans")
+    .select(PLAN_COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .order("position", { referencedTable: "planned_meals" })
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? toMealPlan(data) : null;
+});
+
+/** The Mondays (YYYY-MM-DD) of every week the signed-in user has planned, oldest first. */
+export const getPlannedWeeks = cache(async () => {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("meal_plans")
+    .select("week_start")
+    .eq("user_id", user.sub)
+    .order("week_start");
+
+  if (error) throw new Error(error.message);
+  return data.map((plan) => plan.week_start);
 });
 
 export type MealPlan = NonNullable<Awaited<ReturnType<typeof getMealPlan>>>;

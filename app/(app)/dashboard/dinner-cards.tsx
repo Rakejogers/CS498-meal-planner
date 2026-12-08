@@ -18,13 +18,16 @@ const stagger = (index: number) => ({ animationDelay: `${index * 70}ms` });
 export function Dinners({
   meals,
   ratings,
+  readOnly = false,
 }: {
   meals: MealPlan["meals"];
   /** Ratings by dinner title. */
   ratings: Partial<Record<string, Rating>>;
+  /** A past week: dinners can be rated, but not swapped or marked made. */
+  readOnly?: boolean;
 }) {
   return (
-    <ul aria-label="Dinners this week" className={GRID}>
+    <ul aria-label="Dinners" className={GRID}>
       {meals.map((meal, index) => (
         // Keyed by id, so a new plan's cards play their entrance again.
         <li key={meal.id} className="animate-fade-up" style={stagger(index)}>
@@ -63,17 +66,19 @@ export function Dinners({
               </p>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 {/* A dinner already made has come out of the pantry, so it stays. */}
-                {meal.cookedAt === null ? (
-                  <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
-                ) : (
+                {meal.cookedAt !== null ? (
                   // Once it's made, they can say whether it's worth making again.
                   <MealRating
                     id={meal.id}
                     title={meal.title}
                     rating={ratings[meal.title] ?? null}
                   />
+                ) : (
+                  !readOnly && <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
                 )}
-                <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
+                {(!readOnly || meal.cookedAt !== null) && (
+                  <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
+                )}
               </div>
             </div>
           </Card>

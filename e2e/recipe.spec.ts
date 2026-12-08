@@ -6,7 +6,7 @@ test("a planned dinner opens to its full recipe", async ({ page, user }) => {
   test.slow();
 
   await page.getByRole("button", { name: "Plan my week" }).click();
-  const dinners = page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+  const dinners = page.getByRole("list", { name: "Dinners" }).getByRole("listitem");
   await expect(dinners.first()).toBeVisible({ timeout: 60_000 });
   const second = dinners.nth(1);
   const title = await second.getByRole("heading").innerText();
