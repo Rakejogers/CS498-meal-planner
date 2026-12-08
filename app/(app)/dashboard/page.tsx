@@ -1,20 +1,48 @@
 import { ArrowRight, PackageCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getMealPlan, getMealRatings, getPendingGroceryTrip, getProfile } from "@/lib/data";
-import { localDate } from "@/lib/meal-plan";
+import {
+  getMealPlan,
+  getMealRatings,
+  getPendingGroceryTrip,
+  getPlannedWeeks,
+  getProfile,
+  getWeekPlan,
+} from "@/lib/data";
+import {
+  currentWeekStart,
+  lastPlannableWeek,
+  localDate,
+  parseWeekStart,
+  weekNeighbors,
+  weekOffset,
+} from "@/lib/meal-plan";
+import { WeekNav } from "./week-nav";
 import { WeekPlan } from "./week-plan";
 
 export const metadata: Metadata = {
   title: "Your week",
 };
 
-export default async function DashboardPage() {
-  const [{ displayName, mealsPerWeek, cookingDays }, plan, trip] = await Promise.all([
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  const today = localDate(new Date());
+  const thisWeek = currentWeekStart(today);
+  const requested = parseWeekStart((await searchParams).week);
+  // A week further ahead than can be planned falls back like no week at all:
+  // the plan they're cooking from, or this week if there's none.
+  const weekStart =
+    requested && requested <= lastPlannableWeek(today)
+      ? requested
+      : ((await getMealPlan(today))?.weekStart ?? thisWeek);
+
+  const [{ displayName, mealsPerWeek, cookingDays }, plan, plannedWeeks, trip] = await Promise.all([
     getProfile(),
-    getMealPlan(localDate(new Date())),
+    getWeekPlan(weekStart),
+    getPlannedWeeks(),
     getPendingGroceryTrip(),
   ]);
+  const { previous, next } = weekNeighbors(weekStart, today, plannedWeeks);
+  const offset = weekOffset(weekStart, today);
   const ratings = await getMealRatings(plan?.meals.map((meal) => meal.title) ?? []);
 
   return (
@@ -45,6 +73,19 @@ export default async function DashboardPage() {
         Hi {displayName || "there"}.
       </h1>
       <WeekPlan
+        // A fresh form per week, so one week's error doesn't follow you to the next.
+        key={weekStart}
+        nav={
+          <WeekNav
+            weekStart={weekStart}
+            offset={offset}
+            thisWeek={thisWeek}
+            previous={previous}
+            next={next}
+          />
+        }
+        weekStart={weekStart}
+        offset={offset}
         plan={plan}
         ratings={Object.fromEntries(ratings)}
         mealsPerWeek={mealsPerWeek}

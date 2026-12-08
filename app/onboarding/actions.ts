@@ -6,6 +6,7 @@ import { generatePlan } from "@/app/(app)/dashboard/actions";
 import { APP_HOME } from "@/lib/auth";
 import { requireUser, saveFoodPreferences, saveHousehold, stockPantry } from "@/lib/data";
 import { parseHouseholdForm } from "@/lib/household";
+import { localDate, upcomingWeekStart } from "@/lib/meal-plan";
 import { parseFoodPreferencesForm } from "@/lib/preferences";
 import { mergeIntoPantry, parsePantryDraft } from "@/lib/restock";
 import { createClient } from "@/lib/supabase/server";
@@ -59,7 +60,10 @@ export async function completeOnboarding(
   // Finishing setup plans the first week, so the dashboard opens on dinners.
   // This runs after the saves, so it plans from the answers just given. If it
   // fails, the dashboard still offers "Plan my week".
-  if (formData.get("intent") !== "skip") await generatePlan();
+  // On a Monday that's this week; any other day it's next week, leaving time to shop.
+  if (formData.get("intent") !== "skip") {
+    await generatePlan(upcomingWeekStart(localDate(new Date())));
+  }
 
   // The browser may still hold app pages that redirected here before setup.
   revalidatePath("/", "layout");

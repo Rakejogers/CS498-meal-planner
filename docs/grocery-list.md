@@ -1,6 +1,6 @@
 # Combined grocery list
 
-User Story 8. `/groceries` shows one list with every ingredient from the dinners in the user's current weekly plan (the same plan the dashboard shows, from `getMealPlan`). Planning new dinners changes the list too. With no plan yet, the page links to the dashboard to plan the week.
+User Story 8. `/groceries` shows one list with every ingredient from the dinners in one week's plan: the week in `?week=` when it's this week or next (the dashboard's Grocery list button passes it), otherwise the plan they're cooking from (`getMealPlan`). When both weeks are planned, a toggle switches between them. Planning new dinners changes the list too. With no plan yet, the page links to the dashboard to plan the week.
 
 Recipes are already written for the household's serving count when they're generated, so the list adds their amounts as they are, with no scaling.
 

@@ -2,12 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createGroceryTrip, getMealPlan, getPantryItems, getProfile } from "@/lib/data";
+import { createGroceryTrip, getMealPlanById, getPantryItems, getProfile } from "@/lib/data";
 import { addToCart } from "@/lib/kroger/cart";
 import { approvedCartItems, type ReviewedProduct } from "@/lib/kroger/approval";
 import { productChoices } from "@/lib/kroger/match";
 import { getKrogerAccessToken } from "@/lib/kroger/session";
-import { localDate } from "@/lib/meal-plan";
 import { purchasedAmount, type TripItem } from "@/lib/restock";
 import { amountToBuy, packagesNeeded, weekShopping } from "@/lib/shopping";
 
@@ -51,14 +50,14 @@ export async function addApprovedGroceries(
     return { error: "Approve at least one product." };
   }
 
+  // The list can be for this week or next, so the plan comes from the form;
+  // the loader only finds the user's own.
   const [plan, { krogerStore }, pantry] = await Promise.all([
-    getMealPlan(localDate(new Date())),
+    getMealPlanById(parsed.data.planId),
     getProfile(),
     getPantryItems(),
   ]);
-  if (!plan || plan.id !== parsed.data.planId) {
-    return { error: "That grocery list is out of date. Refresh and try again." };
-  }
+  if (!plan) return { error: "That grocery list is out of date. Refresh and try again." };
   if (!krogerStore) return { error: "Choose your Kroger store first." };
 
   const token = await getKrogerAccessToken();
@@ -151,10 +150,9 @@ export async function recordStoreTrip(
     names = null;
   }
   const parsed = storeTripSchema.safeParse({ planId: formData.get("planId"), names });
-  const [plan, pantry] = await Promise.all([getMealPlan(localDate(new Date())), getPantryItems()]);
-  if (!parsed.success || !plan || plan.id !== parsed.data.planId) {
-    return { error: "That grocery list is out of date. Refresh and try again." };
-  }
+  if (!parsed.success) return { error: "That grocery list is out of date. Refresh and try again." };
+  const [plan, pantry] = await Promise.all([getMealPlanById(parsed.data.planId), getPantryItems()]);
+  if (!plan) return { error: "That grocery list is out of date. Refresh and try again." };
 
   const listed = new Set(parsed.data.names);
   const items = weekShopping(plan.meals, pantry)

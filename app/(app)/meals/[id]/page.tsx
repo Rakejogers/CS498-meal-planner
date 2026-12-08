@@ -32,7 +32,7 @@ export default async function MealPage({ params }: PageProps<"/meals/[id]">) {
   return (
     <article className="animate-fade-up">
       <Link
-        href="/dashboard"
+        href={`/dashboard?week=${meal.weekStart}`}
         className={cn(
           buttonVariants({ variant: "ghost", size: "sm" }),
           "-ml-3 text-muted-foreground",

@@ -57,7 +57,7 @@ test("groceries from a store trip go into the pantry once the user says they're 
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Plan my week" }).click();
   await expect(
-    page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem").first(),
+    page.getByRole("list", { name: "Dinners" }).getByRole("listitem").first(),
   ).toBeVisible({ timeout: 60_000 });
 
   await page.goto("/groceries");
