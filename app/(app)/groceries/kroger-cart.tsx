@@ -7,15 +7,15 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KROGER_CART_URL } from "@/lib/kroger/approval";
 import type { GroceryItem } from "@/lib/groceries";
-import type { GroceryProductMatch } from "@/lib/kroger/grocery-match";
+import type { GroceryProductMatch, MatchedProduct } from "@/lib/kroger/grocery-match";
 import { packagesNeeded } from "@/lib/shopping";
 import { cn, sentenceCase } from "@/lib/utils";
 import { addApprovedGroceries, type CartFormState } from "./actions";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-function productPrice(match: GroceryProductMatch, packages: number) {
-  const price = match.product?.promoPrice ?? match.product?.price;
+function productPrice(product: MatchedProduct | null, packages: number) {
+  const price = product?.promoPrice ?? product?.price;
   return price == null ? null : money.format(price * packages);
 }
 
@@ -93,16 +93,30 @@ function ProductReview({
   const unmatched = matches.filter((match) => !match.product);
   // Everything starts approved, including items added to the list later.
   const [rejected, setRejected] = useState(() => new Set<string>());
+  // What the user switched to for each ingredient, by UPC. Unset means our pick.
+  const [picked, setPicked] = useState(() => new Map<string, string>());
+  // Which ingredient's other products are showing, if any.
+  const [replacing, setReplacing] = useState<string | null>(null);
+
+  /** The product this ingredient will be bought as: the user's pick, or ours. */
+  const productFor = (match: GroceryProductMatch) =>
+    match.alternatives.find((product) => product.upc === picked.get(match.name)) ?? match.product;
+
+  const choose = (name: string, upc: string) => {
+    setPicked((current) => new Map(current).set(name, upc));
+    setReplacing(null);
+  };
+
   // How many of each product cover what's left to buy; the server works it out again.
   const packages = (match: GroceryProductMatch) =>
-    packagesNeeded(toBuy.get(match.name) ?? [], match.product?.size ?? null);
+    packagesNeeded(toBuy.get(match.name) ?? [], productFor(match)?.size ?? null);
   const [state, formAction, pending] = useActionState<CartFormState, FormData>(
     addApprovedGroceries,
     {},
   );
 
   const chosen = matched.filter((match) => !rejected.has(match.name) && match.product);
-  const payload = chosen.map((match) => ({ name: match.name, upc: match.product!.upc }));
+  const payload = chosen.map((match) => ({ name: match.name, upc: productFor(match)!.upc }));
 
   const toggle = (name: string) => {
     setRejected((current) => {
@@ -123,35 +137,75 @@ function ProductReview({
       {matched.length > 0 && (
         <ul aria-label="Products to approve" className="mt-4 divide-y">
           {matched.map((match) => {
+            const product = productFor(match);
             const checked = !rejected.has(match.name);
             const count = packages(match);
-            const price = productPrice(match, count);
+            const price = productPrice(product, count);
             return (
               <li key={match.name}>
-                <label className="flex cursor-pointer items-start gap-3 py-3">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggle(match.name)}
-                    className="mt-0.5 size-4 accent-primary"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium wrap-anywhere">
-                      {sentenceCase(match.name)}
+                <div className="flex items-start gap-3 py-3">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggle(match.name)}
+                      className="mt-0.5 size-4 accent-primary"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium wrap-anywhere">
+                        {sentenceCase(match.name)}
+                      </span>
+                      <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
+                        {count > 1 && (
+                          <span className="font-medium text-foreground">{count} × </span>
+                        )}
+                        {[product?.brand, product?.name, product?.size].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
-                    <span className="mt-0.5 block text-xs wrap-anywhere text-muted-foreground">
-                      {count > 1 && <span className="font-medium text-foreground">{count} × </span>}
-                      {[match.product?.brand, match.product?.name, match.product?.size]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                  {price && (
-                    <span className="shrink-0 text-sm font-medium text-primary tabular-nums">
-                      {price}
-                    </span>
+                    {price && (
+                      <span className="shrink-0 text-sm font-medium text-primary tabular-nums">
+                        {price}
+                      </span>
+                    )}
+                  </label>
+                  {match.alternatives.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={replacing === match.name}
+                      onClick={() => setReplacing(replacing === match.name ? null : match.name)}
+                    >
+                      Replace
+                    </Button>
                   )}
-                </label>
+                </div>
+
+                {replacing === match.name && (
+                  <fieldset className="mb-3 animate-fade-up space-y-1 rounded-2xl bg-secondary p-2">
+                    <legend className="sr-only">Other products for {match.name}</legend>
+                    {[match.product!, ...match.alternatives].map((option) => (
+                      <label
+                        key={option.upc}
+                        className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-card"
+                      >
+                        <input
+                          type="radio"
+                          name={`product-${match.name}`}
+                          checked={product?.upc === option.upc}
+                          onChange={() => choose(match.name, option.upc)}
+                          className="size-4 accent-primary"
+                        />
+                        <span className="min-w-0 flex-1 text-sm wrap-anywhere">
+                          {[option.brand, option.name, option.size].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="shrink-0 text-sm tabular-nums">
+                          {productPrice(option, 1)}
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
               </li>
             );
           })}
