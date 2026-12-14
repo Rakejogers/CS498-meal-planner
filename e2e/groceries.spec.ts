@@ -19,12 +19,12 @@ test("the week is as many dinners as the user asked for, and the grocery list co
 
   await page.getByRole("link", { name: "Your week" }).click();
   await page.getByRole("button", { name: "Plan my week" }).click();
-  const dinners = page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem");
+  const dinners = page.getByRole("list", { name: "Dinners" }).getByRole("listitem");
   await expect(dinners).toHaveCount(2, generated);
   const titles = await dinners.getByRole("heading").allInnerTexts();
 
   await page.getByRole("link", { name: "Grocery list" }).click();
-  await expect(page).toHaveURL("/groceries");
+  await expect(page).toHaveURL(/\/groceries\?week=\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByRole("checkbox").first()).toBeVisible();
   const key = page.getByRole("list", { name: "This week's dinners" });
   for (const title of titles) await expect(key).toContainText(title);
@@ -55,9 +55,9 @@ test("the grocery list leaves off what the pantry covers and buys only what it's
   // The test planner's four dinners each use a cup of rice, a can of beans, and cilantro.
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Plan my week" }).click();
-  await expect(
-    page.getByRole("list", { name: "Dinners this week" }).getByRole("listitem"),
-  ).toHaveCount(4, { timeout: 60_000 });
+  await expect(page.getByRole("list", { name: "Dinners" }).getByRole("listitem")).toHaveCount(4, {
+    timeout: 60_000,
+  });
 
   await page.goto("/groceries");
   const kitchen = page.getByRole("region", { name: /Already in your kitchen/ });

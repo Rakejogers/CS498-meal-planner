@@ -2,37 +2,69 @@
 
 import { ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MealPlan } from "@/lib/data";
 import type { MealRating } from "@/lib/meal-feedback";
-import { formatWeekOf } from "@/lib/meal-plan";
-import { generatePlan, type PlanFormState } from "./actions";
+import { planWeekAction, type PlanFormState } from "./actions";
 import { Dinners, DinnerSkeletons } from "./dinner-cards";
 
 /**
- * The week's dinners and the button that plans them. While a plan is being
- * made, placeholder cards stand in for the dinners on their way.
+ * One week's dinners. This week and next can be planned, replanned, and
+ * swapped; while a plan is being made, placeholder cards stand in for the
+ * dinners on their way. Past weeks are there to look back on.
  */
 export function WeekPlan({
+  nav,
+  weekStart,
+  offset,
   plan,
   ratings,
   mealsPerWeek,
   cookingDays,
 }: {
+  /** The week picker, which leads the row above the dinners. */
+  nav: ReactNode;
+  weekStart: string;
+  /** Weeks from this one: 0 is this week, 1 next week, negative is past. */
+  offset: number;
   plan: MealPlan | null;
   /** Ratings of the plan's dinners, by title. */
   ratings: Partial<Record<string, MealRating>>;
   mealsPerWeek: number;
   cookingDays: number;
 }) {
-  const [state, formAction, pending] = useActionState<PlanFormState>(generatePlan, {});
+  const [state, formAction, pending] = useActionState<PlanFormState, FormData>(planWeekAction, {});
+  const past = offset < 0;
   const cooks = plan?.meals ?? [];
-  const coveredDinners = cooks.reduce((sum, meal) => sum + meal.nights, 0);
-  const prepping = plan ? coveredDinners > cooks.length : cookingDays < mealsPerWeek;
+  const prepping = cookingDays < mealsPerWeek;
+
+  if (past) {
+    const made = cooks.filter((meal) => meal.cookedAt !== null).length;
+    return (
+      <>
+        <div className={HEADER_ROW}>
+          {nav}
+          {plan && (
+            <p className="text-muted-foreground">
+              {made > 0
+                ? `You made ${made} of ${cooks.length} ${cooks.length === 1 ? "meal" : "meals"}.`
+                : "Here's what was on the menu."}
+            </p>
+          )}
+        </div>
+        {plan ? (
+          <Dinners meals={plan.meals} ratings={ratings} readOnly />
+        ) : (
+          <p className="mt-6 text-lg text-muted-foreground">Nothing was planned this week.</p>
+        )}
+      </>
+    );
+  }
 
   const planButton = (
     <form action={formAction}>
+      <input type="hidden" name="weekStart" value={weekStart} />
       <Button
         type="submit"
         size={plan ? "default" : "lg"}
@@ -46,8 +78,10 @@ export function WeekPlan({
           </>
         ) : plan ? (
           "Plan more dinners"
-        ) : (
+        ) : offset === 0 ? (
           "Plan my week"
+        ) : (
+          "Plan next week"
         )}
       </Button>
     </form>
@@ -55,28 +89,26 @@ export function WeekPlan({
 
   return (
     <div aria-busy={pending}>
-      {plan ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-lg text-muted-foreground">
-            {prepping
-              ? `${cooks.length} ${cooks.length === 1 ? "meal" : "meals"}, enough for ${coveredDinners} dinners, the week of ${formatWeekOf(plan.weekStart)}.`
-              : `Your dinners for the week of ${formatWeekOf(plan.weekStart)}.`}
-          </p>
+      <div className={HEADER_ROW}>
+        {nav}
+        {plan && (
           <div className="flex flex-wrap items-center gap-3">
-            <Link href="/groceries" className={buttonVariants()}>
+            <Link href={`/groceries?week=${weekStart}`} className={buttonVariants()}>
               Grocery list <ArrowRight aria-hidden="true" />
             </Link>
             {planButton}
           </div>
-        </div>
-      ) : (
+        )}
+      </div>
+      {!plan && (
         <>
-          <p className="mt-3 text-lg text-muted-foreground">
+          <p className="mt-6 max-w-2xl text-lg text-muted-foreground">
+            {offset > 0 && "Get a head start on next week. "}
             {prepping
               ? `We'll plan ${cookingDays} ${cookingDays === 1 ? "meal" : "meals"}, with enough food for ${mealsPerWeek} dinners.`
               : `We'll pick ${mealsPerWeek} ${mealsPerWeek === 1 ? "dinner" : "dinners"} around what you like and how many you're cooking for.`}
           </p>
-          <div className="mt-8">{planButton}</div>
+          <div className="mt-6">{planButton}</div>
         </>
       )}
 
@@ -100,6 +132,9 @@ export function WeekPlan({
     </div>
   );
 }
+
+// The week picker on the left, the week's actions on the right.
+const HEADER_ROW = "mt-6 flex flex-wrap items-center justify-between gap-4";
 
 const PLANNING_MESSAGES = [
   "Picking dinners you'll like…",

@@ -18,10 +18,7 @@ test("cooking with the last of a pantry item leaves it out", async ({ page, user
   // The test planner's dinners each use a cup of rice.
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Plan my week" }).click();
-  const dinner = page
-    .getByRole("list", { name: "Dinners this week" })
-    .getByRole("listitem")
-    .first();
+  const dinner = page.getByRole("list", { name: "Dinners" }).getByRole("listitem").first();
   await dinner.getByRole("button", { name: "I made this" }).click({ timeout: 60_000 });
   await expect(dinner.getByText("Made", { exact: true })).toBeVisible();
 

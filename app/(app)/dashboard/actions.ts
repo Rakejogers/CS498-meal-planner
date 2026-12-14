@@ -6,17 +6,18 @@ import { planWeek } from "@/lib/ai/plan-week";
 import {
   getFoodPreferences,
   getMealFeedback,
-  getMealPlan,
   getPantryItems,
+  getPlannedMeal,
   getProfile,
   getRecentMeals,
+  getWeekPlan,
   recordMealSwap,
   replacePlannedMeal,
   saveMealPlan,
 } from "@/lib/data";
 import { swapReasonSchema } from "@/lib/meal-feedback";
 import { cookingNights, mealsForWeek, scaleMealQuantities } from "@/lib/meal-prep";
-import { localDate, upcomingWeekStart } from "@/lib/meal-plan";
+import { isPlannableWeek, localDate } from "@/lib/meal-plan";
 import { PROTEINS, usedUpProteins, type Protein } from "@/lib/meal-variety";
 import { pantryForPlanning, remainingPantry } from "@/lib/pantry";
 
@@ -29,26 +30,34 @@ const PLAN_FAILED = "We couldn't plan your dinners. Please try again.";
 const swapFormSchema = z.object({ mealId: z.guid(), reason: swapReasonSchema });
 
 /**
- * Plans the signed-in user's week. Everything the plan is based on comes from
- * their saved settings and feedback, so the form sends nothing.
+ * Plans the dinners for the week the form names (this week or next) for the
+ * signed-in user. Everything else the plan is based on comes from their saved
+ * settings and feedback.
  */
-export async function generatePlan(): Promise<PlanFormState> {
+export async function planWeekAction(
+  _previousState: PlanFormState,
+  formData: FormData,
+): Promise<PlanFormState> {
+  return generatePlan(String(formData.get("weekStart") ?? ""));
+}
+
+/**
+ * Plans the signed-in user's dinners for the week starting `weekStart`,
+ * replacing any plan that week already has. Only this week and next can be
+ * planned; past weeks stay as they were.
+ */
+export async function generatePlan(weekStart: string): Promise<PlanFormState> {
   const today = localDate(new Date());
-  const [
-    { householdSize, mealsPerWeek, cookingDays },
-    preferences,
-    shownPlan,
-    pantryItems,
-    recent,
-    feedback,
-  ] = await Promise.all([
-    getProfile(),
-    getFoodPreferences(),
-    getMealPlan(today),
-    getPantryItems(),
-    getRecentMeals(today),
-    getMealFeedback(),
-  ]);
+  if (!isPlannableWeek(weekStart, today)) return { error: PLAN_FAILED };
+
+  const [{ householdSize, mealsPerWeek, cookingDays }, preferences, pantryItems, recent, feedback] =
+    await Promise.all([
+      getProfile(),
+      getFoodPreferences(),
+      getPantryItems(),
+      getRecentMeals(today),
+      getMealFeedback(),
+    ]);
   const pantry = pantryForPlanning(pantryItems);
 
   const nights = cookingNights(mealsPerWeek, cookingDays);
@@ -59,15 +68,14 @@ export async function generatePlan(): Promise<PlanFormState> {
     preferences,
     pantry,
     // Asking again, or planning a new week, should bring different dinners:
-    // recent titles and cuisines include the plan on screen.
+    // recent titles and cuisines include this week's and next week's plans.
     avoid: recent.titles,
     recentCuisines: recent.cuisines,
     feedback,
   });
   if (!plan.ok) return { error: PLAN_FAILED };
 
-  // New dinners replace the plan on screen; a first plan is for next week.
-  const weekStart = shownPlan?.weekStart ?? upcomingWeekStart(today);
+  // New dinners replace any the week already had.
   const { ok } = await saveMealPlan(weekStart, mealsForWeek(plan.meals, nights));
   if (!ok) return { error: PLAN_FAILED };
 
@@ -79,8 +87,8 @@ const isProtein = (protein: Protein | null): protein is Protein =>
   protein !== null && protein !== "other";
 
 /**
- * Generates one replacement for a dinner in the signed-in user's current plan
- * that they haven't made yet, shaped by why they swapped it. Only that dinner
+ * Generates one replacement for a dinner in the signed-in user's plan for this
+ * week or next that they haven't made yet, shaped by why they swapped it. Only that dinner
  * changes, so the others keep their ids and whether they were made.
  */
 export async function swapMeal(
@@ -95,10 +103,13 @@ export async function swapMeal(
   const { mealId, reason } = input.data;
 
   const today = localDate(new Date());
+  // Past weeks are kept as they were.
+  const meal = await getPlannedMeal(mealId);
+  if (!meal || !isPlannableWeek(meal.weekStart, today)) return { error: PLAN_FAILED };
   const [{ householdSize }, preferences, plan, pantryItems, recent, feedback] = await Promise.all([
     getProfile(),
     getFoodPreferences(),
-    getMealPlan(today),
+    getWeekPlan(meal.weekStart),
     getPantryItems(),
     getRecentMeals(today),
     getMealFeedback(),

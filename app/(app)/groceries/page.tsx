@@ -9,23 +9,39 @@ import {
   getMealPlan,
   getPantryItems,
   getPendingGroceryTrip,
+  getPlannedWeeks,
   getProfile,
+  getWeekPlan,
 } from "@/lib/data";
 import { isKrogerConfigured } from "@/lib/kroger/client";
 import { matchGroceries } from "@/lib/kroger/match";
 import { isKrogerConnected } from "@/lib/kroger/session";
-import { formatWeekOf, localDate, PLAN_TIME_ZONE } from "@/lib/meal-plan";
+import {
+  currentWeekStart,
+  formatWeekOf,
+  isPlannableWeek,
+  lastPlannableWeek,
+  localDate,
+  parseWeekStart,
+  PLAN_TIME_ZONE,
+} from "@/lib/meal-plan";
+import { cn } from "@/lib/utils";
 import { weekShopping } from "@/lib/shopping";
 import { GroceryList } from "./grocery-list";
 
 export const metadata: Metadata = { title: "Groceries" };
 
 // What the week's dinners still need after the pantry, in one list. It follows
-// the meal plan and the pantry, so changing either changes it too.
-export default async function GroceriesPage() {
+// the meal plan and the pantry, so changing either changes it too. `?week=`
+// picks this week's or next week's list; otherwise it's the plan they're
+// cooking from.
+export default async function GroceriesPage({ searchParams }: PageProps<"/groceries">) {
   const today = localDate(new Date());
-  const [plan, { krogerStore }, connected, pendingTrip, pantry] = await Promise.all([
-    getMealPlan(today),
+  const requested = parseWeekStart((await searchParams).week);
+  const week = requested && isPlannableWeek(requested, today) ? requested : null;
+  const [plan, plannedWeeks, { krogerStore }, connected, pendingTrip, pantry] = await Promise.all([
+    week ? getWeekPlan(week) : getMealPlan(today),
+    getPlannedWeeks(),
     getProfile(),
     isKrogerConnected(),
     getPendingGroceryTrip(),
@@ -64,6 +80,14 @@ export default async function GroceriesPage() {
   return (
     <div className="animate-fade-up">
       <h1 className="font-display text-4xl font-medium sm:text-5xl">Your grocery list</h1>
+      {plan && (
+        <WeekSwitch
+          shown={plan.weekStart}
+          thisWeek={currentWeekStart(today)}
+          nextWeek={lastPlannableWeek(today)}
+          plannedWeeks={plannedWeeks}
+        />
+      )}
       {plan ? (
         <>
           <p className="mt-3 max-w-xl text-lg text-muted-foreground">
@@ -82,6 +106,7 @@ export default async function GroceriesPage() {
             />
           )}
           <GroceryList
+            key={plan.id}
             planId={plan.id}
             storeTrip={pendingTrip ? null : { stockedOn: stockedOn && `on ${stockedOn}` }}
             meals={plan.meals.map((meal) => meal.title)}
@@ -101,11 +126,54 @@ export default async function GroceriesPage() {
               Once you have dinners planned, everything they need shows up here as one list.
             </p>
           </div>
-          <Link href="/dashboard" className={buttonVariants()}>
+          <Link href={week ? `/dashboard?week=${week}` : "/dashboard"} className={buttonVariants()}>
             Plan my week <ArrowRight aria-hidden="true" />
           </Link>
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * Picks between this week's and next week's lists, shown only when both weeks
+ * are planned.
+ */
+function WeekSwitch({
+  shown,
+  thisWeek,
+  nextWeek,
+  plannedWeeks,
+}: {
+  shown: string;
+  thisWeek: string;
+  nextWeek: string;
+  plannedWeeks: string[];
+}) {
+  if (!plannedWeeks.includes(thisWeek) || !plannedWeeks.includes(nextWeek)) return null;
+  return (
+    <nav
+      aria-label="Grocery list week"
+      className="mt-5 inline-flex rounded-full border bg-card p-1 shadow-xs"
+    >
+      {[
+        { week: thisWeek, label: "This week" },
+        { week: nextWeek, label: "Next week" },
+      ].map(({ week, label }) => (
+        <Link
+          key={week}
+          href={`/groceries?week=${week}`}
+          aria-current={week === shown ? "page" : undefined}
+          className={cn(
+            "rounded-full px-4 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20",
+            week === shown
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+          )}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -228,3 +228,68 @@ export function formatWeekOf(weekStart: string) {
     timeZone: "UTC",
   });
 }
+
+/** How many weeks past this one can be planned: next week, and no further. */
+export const WEEKS_AHEAD = 1;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The Monday (YYYY-MM-DD) a `?week=` value names, or null when it isn't a real
+ * date. Any day snaps to its week's Monday, so old or hand-typed links still work.
+ */
+export function parseWeekStart(value: unknown) {
+  if (typeof value !== "string" || !ISO_DATE.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  // Rejects dates that roll over, like 2026-02-31.
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  return currentWeekStart(value);
+}
+
+/** The last Monday (YYYY-MM-DD) that can be planned on `today`. */
+export function lastPlannableWeek(today: string) {
+  return addDays(currentWeekStart(today), 7 * WEEKS_AHEAD);
+}
+
+/**
+ * Whether the week starting `weekStart` can be planned or changed on `today`:
+ * this week or next. Past weeks are kept to look back on, not to replan.
+ */
+export function isPlannableWeek(weekStart: string, today: string) {
+  return weekStart >= currentWeekStart(today) && weekStart <= lastPlannableWeek(today);
+}
+
+/**
+ * The weeks the arrows next to `shown` lead to. Planning reaches as far as next
+ * week. Going back skips weeks with nothing planned, so it never runs into
+ * empty weeks, but this week is always a stop.
+ */
+export function weekNeighbors(shown: string, today: string, plannedWeeks: string[]) {
+  const thisWeek = currentWeekStart(today);
+  // Weeks you can land on: every past plan, plus this week and the ones you can plan.
+  const stops = new Set(plannedWeeks.filter((week) => week < thisWeek));
+  for (let week = thisWeek; week <= lastPlannableWeek(today); week = addDays(week, 7)) {
+    stops.add(week);
+  }
+  const sorted = [...stops].toSorted();
+  return {
+    previous: sorted.findLast((week) => week < shown) ?? null,
+    next: sorted.find((week) => week > shown) ?? null,
+  };
+}
+
+/** How many weeks `weekStart` is after the current week on `today`: 0 is this week, -1 last week. */
+export function weekOffset(weekStart: string, today: string) {
+  const days =
+    (Date.parse(weekStart) - Date.parse(currentWeekStart(today))) / (24 * 60 * 60 * 1000);
+  return Math.round(days / 7);
+}
+
+/** "Dec 7 – 13", or "Nov 30 – Dec 6" when the week spans two months. */
+export function formatWeekRange(weekStart: string) {
+  const day = (date: string, options: Intl.DateTimeFormatOptions) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+  const weekEnd = addDays(weekStart, 6);
+  const sameMonth = weekStart.slice(0, 7) === weekEnd.slice(0, 7);
+  return `${day(weekStart, { month: "short", day: "numeric" })} – ${day(weekEnd, sameMonth ? { day: "numeric" } : { month: "short", day: "numeric" })}`;
+}
