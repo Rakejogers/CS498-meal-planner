@@ -24,16 +24,24 @@ describe("safeNextPath", () => {
 });
 
 describe("isPublicRoute", () => {
-  it.each(["/", "/login", "/auth/confirm", "/auth/signout"])("%s is public", (path) => {
-    expect(isPublicRoute(path)).toBe(true);
-  });
-
-  it.each(["/dashboard", "/plan", "/login-help", "/authors", "/settings/profile"])(
-    "%s requires sign-in",
+  it.each(["/", "/login", "/auth/confirm", "/auth/signout", "/api/mobile/plan"])(
+    "%s is public",
     (path) => {
-      expect(isPublicRoute(path)).toBe(false);
+      expect(isPublicRoute(path)).toBe(true);
     },
   );
+
+  it.each([
+    "/dashboard",
+    "/plan",
+    "/login-help",
+    "/authors",
+    "/settings/profile",
+    "/api/kroger/connect",
+    "/api/mobile-admin",
+  ])("%s requires sign-in", (path) => {
+    expect(isPublicRoute(path)).toBe(false);
+  });
 });
 
 describe("googleAvatarUrl", () => {

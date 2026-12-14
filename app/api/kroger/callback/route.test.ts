@@ -83,4 +83,17 @@ describe("GET /api/kroger/callback", () => {
     expect(sessionCookie(denied)).toBeUndefined();
     expect(sessionCookie(failed)).toBeUndefined();
   });
+
+  it("hands a login the app started back to the app without a browser session", async () => {
+    const appState = "a".repeat(43);
+    const handedBack = await call(`code=abc&state=mobile.${appState}`);
+    expect(handedBack.headers.get("location")).toBe(`plantry://kroger?state=${appState}&code=abc`);
+
+    const denied = await call(`error=access_denied&state=mobile.${appState}`);
+    expect(denied.headers.get("location")).toBe(`plantry://kroger?state=${appState}&error=denied`);
+
+    // The app exchanges the code itself; nothing is saved on this browser.
+    expect(exchangeCode).not.toHaveBeenCalled();
+    expect(sessionCookie(handedBack)).toBeUndefined();
+  });
 });
