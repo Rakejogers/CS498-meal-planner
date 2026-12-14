@@ -73,7 +73,7 @@ export default async function GroceriesPage({ searchParams }: PageProps<"/grocer
             "Grocery product search failed:",
             error instanceof Error ? error.message : error,
           );
-          return items.map((item) => ({ name: item.name, product: null }));
+          return items.map((item) => ({ name: item.name, product: null, alternatives: [] }));
         })
       : null;
 
