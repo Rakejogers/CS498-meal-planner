@@ -11,4 +11,5 @@ export type MatchedProduct = {
 export type GroceryProductMatch = {
   name: string;
   product: MatchedProduct | null;
+  alternatives: MatchedProduct[];
 };

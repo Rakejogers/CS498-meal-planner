@@ -50,13 +50,20 @@ export async function matchGroceries(
     try {
       const products = await searchProducts(name, locationId, RESULTS_PER_INGREDIENT);
       const product = preferredProduct(products);
-      return { name, product: product ? toMatch(product) : null };
+      return {
+        name,
+        product: product ? toMatch(product) : null,
+        alternatives: products
+          .filter((other) => other !== product)
+          .sort((a, b) => Number(b.inStock) - Number(a.inStock))
+          .map(toMatch),
+      };
     } catch (error) {
       console.error(
         `matchGroceries failed for "${name}":`,
         error instanceof Error ? error.message : error,
       );
-      return { name, product: null };
+      return { name, product: null, alternatives: [] };
     }
   });
 }

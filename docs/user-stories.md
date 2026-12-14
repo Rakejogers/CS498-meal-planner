@@ -134,7 +134,7 @@ As a grocery shopper, I want ingredients on my grocery list matched with real pr
 
 
 
-## 11. Replace a Grocery Product Match
+## 11. Replace a Grocery Product Match - Complete
 
 **Owner: Mustafa**
 
