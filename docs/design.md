@@ -91,6 +91,7 @@ Use 4xl–5xl for page headings, xl for card titles, base/large for supporting c
 - **Shadows:** Keep elevation subtle. Cards use a faint edge shadow; primary buttons use a restrained green shadow. Reserve larger shadows for the featured week preview or a clearly elevated overlay.
 - **Icons:** Use Lucide React with consistent stroke weight. Pair meaningful icons with text labels. A decorative icon may stand alone only when adjacent text already provides the meaning or it is explicitly hidden from assistive technology.
 - **Food tiles:** `FoodTile` is a reusable rounded square containing a Lucide icon on a tone-matched pale background. Use it for food categories, kitchen concepts, and compact visual anchors. Do not present it as a photograph or as proof of a specific recipe.
+- **Product photos:** Real photos appear only for a matched store product, shown contained on a white rounded-2xl tile with a warm border so packaging of any shape sits evenly. An item without a matched product falls back to its aisle tile.
 
 ## 6. Component patterns
 
