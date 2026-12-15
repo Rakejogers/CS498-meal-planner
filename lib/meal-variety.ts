@@ -129,7 +129,7 @@ const MIN_DINNERS_FOR_FAVORITE = 3;
  * come first, but any item with a weight can land anywhere (Efraimidis and
  * Spirakis's weighted sampling).
  */
-function weightedShuffle<T>(items: T[], weight: (item: T) => number, random: () => number) {
+export function weightedShuffle<T>(items: T[], weight: (item: T) => number, random: () => number) {
   return items
     .map((item) => ({ item, key: random() ** (1 / weight(item)) }))
     .sort((a, b) => b.key - a.key)

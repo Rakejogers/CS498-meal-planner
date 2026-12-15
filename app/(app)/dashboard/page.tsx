@@ -1,12 +1,16 @@
 import { ArrowRight, PackageCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { swapSuggestions, unsafeRecipes } from "@/lib/cookbook";
 import {
+  getFoodPreferences,
+  getMealFeedback,
   getMealPlan,
   getMealRatings,
   getPendingGroceryTrip,
   getPlannedWeeks,
   getProfile,
+  getRecipes,
   getWeekPlan,
 } from "@/lib/data";
 import {
@@ -35,12 +39,33 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       ? requested
       : ((await getMealPlan(today))?.weekStart ?? thisWeek);
 
-  const [{ displayName, mealsPerWeek, cookingDays }, plan, plannedWeeks, trip] = await Promise.all([
+  const [
+    { displayName, mealsPerWeek, cookingDays },
+    plan,
+    plannedWeeks,
+    trip,
+    recipes,
+    preferences,
+    feedback,
+  ] = await Promise.all([
     getProfile(),
     getWeekPlan(weekStart),
     getPlannedWeeks(),
     getPendingGroceryTrip(),
+    getRecipes(),
+    getFoodPreferences(),
+    getMealFeedback(),
   ]);
+  // Saved recipes to offer in a swap, and ones waiting for this week's plan.
+  const suggestions = swapSuggestions(recipes, {
+    weekTitles: plan?.meals.map((meal) => meal.title) ?? [],
+    disliked: feedback.disliked,
+    preferences,
+  }).map(({ id, title, totalMinutes }) => ({ id, title, totalMinutes }));
+  const unsafe = unsafeRecipes(recipes, preferences);
+  const waiting = recipes
+    .filter((recipe) => recipe.queuedFor === weekStart && !unsafe.has(recipe))
+    .map((recipe) => recipe.title);
   const { previous, next } = weekNeighbors(weekStart, today, plannedWeeks);
   const offset = weekOffset(weekStart, today);
   const ratings = await getMealRatings(plan?.meals.map((meal) => meal.title) ?? []);
@@ -90,6 +115,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         ratings={Object.fromEntries(ratings)}
         mealsPerWeek={mealsPerWeek}
         cookingDays={cookingDays}
+        cookbook={suggestions}
+        waiting={waiting}
       />
     </div>
   );

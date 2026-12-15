@@ -134,6 +134,87 @@ describe("planWeek", () => {
   });
 });
 
+describe("planWeek with saved recipes", () => {
+  const saved = (title: string, mainProtein: Protein, ...ingredients: string[]) => ({
+    ...meal(title, ...ingredients),
+    mainProtein,
+    cuisine: "Mexican",
+    recipeId: `id-${title}`,
+  });
+
+  it("plans new dinners around saved ones, which take the last sessions as they are", async () => {
+    const generate = vi
+      .fn<GenerateMeals>()
+      .mockResolvedValueOnce([meal("Curry", "chickpeas"), meal("Risotto", "arborio rice")]);
+    const tacos = saved("Chicken tacos", "chicken", "tortillas", "chicken thighs");
+    const burritos = saved("Chicken burritos", "chicken", "tortillas");
+
+    const result = await planWeek(
+      { ...request, dinners: 4, nights: [2, 1, 1, 1], avoid: ["Soup"], saved: [tacos, burritos] },
+      generate,
+    );
+
+    expect(titles(result)).toEqual(["Curry", "Risotto", "Chicken tacos", "Chicken burritos"]);
+    expect(result.ok && result.meals.at(-1)).toMatchObject({ recipeId: "id-Chicken burritos" });
+    expect(generate).toHaveBeenCalledOnce();
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dinners: 2,
+        nights: [2, 1],
+        avoid: ["Soup", "Chicken tacos", "Chicken burritos"],
+        recentCuisines: ["Mexican"],
+        // Two saved chicken dinners use up chicken for the week.
+        avoidProteins: ["chicken"],
+        shopping: ["tortillas", "chicken thighs"],
+        // The saved dinners eat into the pantry first.
+        pantry: [
+          { name: "tortillas", quantity: 6, unit: "each", expiresOn: "2026-11-20", state: "have" },
+          { name: "coconut milk", quantity: 1, unit: "can", expiresOn: null, state: "have" },
+        ],
+      }),
+    );
+    // Loved dinners come back through the cookbook, so no theme brings one back.
+    const [{ themes: asked }] = generate.mock.calls[0];
+    expect(asked?.every((theme) => "format" in theme)).toBe(true);
+  });
+
+  it("counts saved dinners' proteins when checking new ones", async () => {
+    const generate = vi
+      .fn<GenerateMeals>()
+      .mockResolvedValueOnce([withProtein("chicken", "Chicken curry"), meal("Risotto", "rice")])
+      .mockResolvedValueOnce([withProtein("beef", "Beef chili")]);
+
+    const result = await planWeek(
+      {
+        ...request,
+        dinners: 4,
+        saved: [saved("Tacos", "chicken"), saved("Fajitas", "chicken")],
+      },
+      generate,
+    );
+
+    expect(titles(result)).toEqual(["Risotto", "Beef chili", "Tacos", "Fajitas"]);
+  });
+
+  it("needs no new dinners when saved ones fill the week, and keeps them when new ones fail", async () => {
+    const generate = vi.fn<GenerateMeals>().mockResolvedValue(null);
+    const week = [saved("A", "beef"), saved("B", "pork"), saved("C", "fish")];
+
+    expect(titles(await planWeek({ ...request, saved: week }, generate))).toEqual(["A", "B", "C"]);
+    expect(generate).not.toHaveBeenCalled();
+
+    expect(titles(await planWeek({ ...request, dinners: 4, saved: week }, generate))).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
+    // One saved dinner isn't a week on its own.
+    expect(await planWeek({ ...request, saved: week.slice(0, 1) }, generate)).toEqual({
+      ok: false,
+    });
+  });
+});
+
 describe("dinnerTimeLimit", () => {
   const swap = (totalMinutes: number) => ({
     title: "Lasagna",
