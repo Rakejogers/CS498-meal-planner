@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookPlannedMeal, rateMeal } from "@/lib/data";
+import { cookPlannedMeal, rateMeal, saveMealToCookbook } from "@/lib/data";
 import { ratingChoiceSchema } from "@/lib/meal-feedback";
 
 export type CookedFormState = { error?: string };
@@ -24,7 +24,11 @@ export async function markMealCooked(
 
 export type RatingFormState = { error?: string };
 
-/** Saves whether the signed-in user would make one of their dinners again, or clears it. */
+/**
+ * Saves whether the signed-in user would make one of their dinners again, or
+ * clears it. A dinner they'd make again goes in their cookbook, so later
+ * weeks bring back this exact recipe.
+ */
 export async function saveMealRating(
   _prev: RatingFormState,
   formData: FormData,
@@ -35,8 +39,28 @@ export async function saveMealRating(
 
   const { ok } = await rateMeal(id, choice.data === "none" ? null : choice.data);
   if (!ok) return { error: SAVE_FAILED };
+  // The rating is saved either way; the recipe can still be saved by hand.
+  if (choice.data === "loved") await saveMealToCookbook(id);
 
   revalidatePath("/dashboard");
+  revalidatePath("/recipes");
+  revalidatePath(`/meals/${id}`);
+  return {};
+}
+
+export type SaveRecipeState = { error?: string };
+
+/** Keeps one of the signed-in user's dinners in their cookbook. */
+export async function saveMealRecipe(
+  _prev: SaveRecipeState,
+  formData: FormData,
+): Promise<SaveRecipeState> {
+  const id = String(formData.get("id") ?? "");
+  const { ok } = await saveMealToCookbook(id);
+  if (!ok) return { error: "We couldn't save that recipe. Please try again." };
+
+  revalidatePath("/dashboard");
+  revalidatePath("/recipes");
   revalidatePath(`/meals/${id}`);
   return {};
 }

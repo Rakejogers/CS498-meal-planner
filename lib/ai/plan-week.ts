@@ -51,13 +51,23 @@ export type PlanRequest = {
   feedback?: MealFeedback;
   /** The dinner being swapped out and why, when this request replaces one. */
   swap?: { title: string; reason: SwapReason; totalMinutes: number; ingredients: string[] };
+  /**
+   * Dinners already decided, like recipes from their cookbook, for one night
+   * at the household size. They take the last cooking sessions as they are,
+   * and the model plans the rest around them. When this is given, even empty,
+   * loved dinners come back through the cookbook instead of as themes.
+   */
+  saved?: PlannedDinner[];
 };
 
 /** Asks the model for meals. Null when it couldn't produce any. */
 export type GenerateMeals = (request: PlanRequest) => Promise<GeneratedMeal[] | null>;
 
-/** A dinner ready to save: the recipe, its main protein, and the cuisine it was planned under. */
-export type PlannedDinner = GeneratedMeal & { cuisine: string | null };
+/**
+ * A dinner ready to save: the recipe, its main protein, the cuisine it was
+ * planned under, and the cookbook recipe it came from, if any.
+ */
+export type PlannedDinner = GeneratedMeal & { cuisine: string | null; recipeId?: string | null };
 
 export type PlanResult = { ok: true; meals: PlannedDinner[] } | { ok: false };
 
@@ -267,16 +277,67 @@ export const generateMeals: GenerateMeals = async (request) => {
   }
 };
 
+const unique = <T>(items: T[]) => [...new Set(items)];
+
 /**
- * Plans a week: gives each dinner its own cuisine and style, asks for dinners,
- * drops any that use a food the user can't eat or lean on a protein too often,
- * and asks once more to fill the gaps. If the retry still comes up short,
- * dinners dropped only for repeating a protein fill in. A week can come back a
- * dinner or two short, but never below MIN_DINNERS_PER_WEEK.
+ * Plans a week: saved dinners take the last cooking sessions as they are, and
+ * the rest are new. New dinners share the saved ones' shopping, steer clear
+ * of their proteins and cuisines, and use only the pantry they leave. A week
+ * can come back a dinner or two short, but never below MIN_DINNERS_PER_WEEK.
  */
 export async function planWeek(
   request: PlanRequest,
   generate: GenerateMeals = process.env.PLAN_GENERATOR === "fake" ? fakeMeals : generateMeals,
+): Promise<PlanResult> {
+  const saved = (request.saved ?? []).slice(0, request.dinners);
+  const count = request.dinners - saved.length;
+  const minimum = Math.min(request.dinners, MIN_DINNERS_PER_WEEK) - saved.length;
+  if (count === 0) return { ok: true, meals: saved };
+  if (saved.length === 0) return planNewDinners(request, generate, [], minimum);
+
+  const savedNights = saved.map((_, index) => request.nights?.[count + index] ?? 1);
+  const planned = await planNewDinners(
+    {
+      ...request,
+      dinners: count,
+      nights: request.nights?.slice(0, count),
+      avoid: [...(request.avoid ?? []), ...saved.map((meal) => meal.title)],
+      recentCuisines: unique([
+        ...(request.recentCuisines ?? []),
+        ...saved.flatMap((meal) => (meal.cuisine ? [meal.cuisine] : [])),
+      ]),
+      avoidProteins: unique([...(request.avoidProteins ?? []), ...usedUpProteins(saved)]),
+      shopping: unique([
+        ...(request.shopping ?? []),
+        ...saved.flatMap((meal) => meal.ingredients.map((ingredient) => ingredient.name)),
+      ]),
+      // Saved dinners are cooked from the pantry too, for every night they cover.
+      pantry: remainingPantry(
+        request.pantry ?? [],
+        saved.map((meal, index) => scaleMealQuantities(meal, savedNights[index])),
+      ).filter((item) => item.quantity > 0),
+    },
+    generate,
+    saved,
+    minimum,
+  );
+  // Enough saved dinners still make a week when no new ones came.
+  if (!planned.ok) return minimum <= 0 ? { ok: true, meals: saved } : planned;
+  return { ok: true, meals: [...planned.meals, ...saved] };
+}
+
+/**
+ * Plans new dinners: gives each its own cuisine and style, asks for dinners,
+ * drops any that use a food the user can't eat or lean on a protein too often
+ * (counting `kept` dinners), and asks once more to fill the gaps. If the retry
+ * still comes up short, dinners dropped only for repeating a protein fill in.
+ * Fails when fewer than `minimum` come back.
+ */
+async function planNewDinners(
+  request: PlanRequest,
+  generate: GenerateMeals,
+  kept: PlannedDinner[],
+  minimum: number,
 ): Promise<PlanResult> {
   const avoid = [...(request.avoid ?? [])];
   const meals: PlannedDinner[] = [];
@@ -293,7 +354,7 @@ export async function planWeek(
     for (const { meal, food } of removed) {
       console.warn(`planWeek: dropped "${meal.title}" for using ${food}`);
     }
-    const split = splitRepeatedProteins(safe, meals);
+    const split = splitRepeatedProteins(safe, [...kept, ...meals]);
     meals.push(...split.varied);
     repeated.push(...split.repeated);
     avoid.push(...safe.map((meal) => meal.title), ...removed.map(({ meal }) => meal.title));
@@ -310,8 +371,11 @@ export async function planWeek(
       favoriteCuisines: preferences.cuisines,
       recentCuisines: request.recentCuisines,
       adventurousness: preferences.adventurousness,
-      // A loved dinner comes back once it hasn't been planned for a while.
-      favorites: feedback.loved.filter((meal) => !recent.has(meal.title.toLowerCase())),
+      // A loved dinner comes back once it hasn't been planned for a while,
+      // through the cookbook when the request has one.
+      favorites: request.saved
+        ? []
+        : feedback.loved.filter((meal) => !recent.has(meal.title.toLowerCase())),
     });
   const freeThemes = add(await generate({ ...request, themes }), themes);
 
@@ -327,7 +391,10 @@ export async function planWeek(
         avoid: [...avoid],
         shopping,
         themes: fillThemes,
-        avoidProteins: [...new Set([...(request.avoidProteins ?? []), ...usedUpProteins(meals)])],
+        avoidProteins: unique([
+          ...(request.avoidProteins ?? []),
+          ...usedUpProteins([...kept, ...meals]),
+        ]),
         // The fill-in dinners can use only what the dinners already kept did not.
         nights: request.nights?.slice(meals.length),
         pantry: remainingPantry(
@@ -341,6 +408,6 @@ export async function planWeek(
   // A repeated protein beats a missing dinner.
   meals.push(...repeated);
 
-  if (meals.length < Math.min(request.dinners, MIN_DINNERS_PER_WEEK)) return { ok: false };
+  if (meals.length === 0 || meals.length < minimum) return { ok: false };
   return { ok: true, meals: meals.slice(0, request.dinners) };
 }

@@ -18,7 +18,7 @@ import {
   type PantryDetails,
   type PantryItem,
 } from "@/lib/pantry";
-import type { Household } from "@/lib/household";
+import { MAX_MEALS_PER_WEEK, type Household } from "@/lib/household";
 import { parseItems, tripItemSchema, type PantryWrite } from "@/lib/restock";
 import type { KrogerStore } from "@/lib/kroger/stores";
 import { googleAvatarUrl } from "@/lib/auth";
@@ -39,6 +39,14 @@ import {
 } from "@/lib/meal-feedback";
 import { PROTEINS, type Protein } from "@/lib/meal-variety";
 import { createClient } from "@/lib/supabase/server";
+import {
+  cookbookMixSchema,
+  perDinner,
+  RECIPE_SOURCES,
+  type CookbookMix,
+  type Recipe,
+  type RecipeSource,
+} from "@/lib/cookbook";
 
 // Data access layer: every server-side read of user data goes through here, so
 // the auth check can't be forgotten. Writes shared by more than one route live
@@ -67,7 +75,7 @@ export const getProfile = cache(async () => {
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "display_name, onboarded_at, household_size, meals_per_week, cooking_days, kroger_location_id, kroger_store_name, kroger_store_address",
+      "display_name, onboarded_at, household_size, meals_per_week, cooking_days, cookbook_mix, kroger_location_id, kroger_store_name, kroger_store_address",
     )
     .eq("id", user.sub)
     .maybeSingle();
@@ -90,6 +98,8 @@ export const getProfile = cache(async () => {
     mealsPerWeek: data.meals_per_week,
     /** How many of those dinners they want to cook. The rest are leftovers. */
     cookingDays: data.cooking_days,
+    /** How much of a week their saved recipes fill on their own. */
+    cookbookMix: cookbookMixSchema.parse(data.cookbook_mix),
     /** The Kroger store they shop at, or null until they choose one. */
     krogerStore:
       data.kroger_location_id && data.kroger_store_name && data.kroger_store_address
@@ -437,7 +447,7 @@ export async function dismissGroceryTrip(id: string) {
 }
 
 const PLAN_COLUMNS =
-  "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein)";
+  "id, week_start, planned_meals (id, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein, recipe_id)";
 
 function toMealPlan(data: { id: string; week_start: string; planned_meals: PlannedMealRow[] }) {
   return {
@@ -677,7 +687,7 @@ export const getPlannedMeal = cache(async (id: string) => {
   const { data, error } = await supabase
     .from("planned_meals")
     .select(
-      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein, meal_plans!inner (week_start, user_id)",
+      "id, position, title, summary, total_minutes, servings, ingredients, steps, cooked_at, nights, cuisine, main_protein, recipe_id, meal_plans!inner (week_start, user_id)",
     )
     .eq("id", id)
     .eq("meal_plans.user_id", user.sub)
@@ -706,6 +716,7 @@ type PlannedMealRow = {
   nights: number;
   cuisine: string | null;
   main_protein: string | null;
+  recipe_id: string | null;
 };
 
 const isProtein = (value: string | null): value is Protein =>
@@ -726,6 +737,8 @@ function toPlannedMeal(meal: PlannedMealRow) {
     /** The cuisine it was planned under. Null for plans made before cuisines were saved. */
     cuisine: meal.cuisine,
     mainProtein: isProtein(meal.main_protein) ? meal.main_protein : null,
+    /** The cookbook recipe it was planned from, or null. */
+    recipeId: meal.recipe_id,
   };
 }
 
@@ -733,7 +746,10 @@ function toPlannedMeal(meal: PlannedMealRow) {
  * Saves the signed-in user's plan for a week, replacing any plan they already
  * have for it. All or nothing: if it fails, their earlier plan is still there.
  */
-export async function saveMealPlan(weekStart: string, meals: (DraftMeal & Partial<MealTags>)[]) {
+export async function saveMealPlan(
+  weekStart: string,
+  meals: (DraftMeal & Partial<MealTags> & { recipeId?: string | null })[],
+) {
   await requireUser();
   const supabase = await createClient();
 
@@ -749,6 +765,7 @@ export async function saveMealPlan(weekStart: string, meals: (DraftMeal & Partia
       nights: meal.nights,
       cuisine: meal.cuisine ?? null,
       main_protein: meal.mainProtein ?? null,
+      recipe_id: meal.recipeId ?? null,
     })),
   });
   if (error) console.error("saveMealPlan failed:", error.message);
@@ -757,9 +774,13 @@ export async function saveMealPlan(weekStart: string, meals: (DraftMeal & Partia
 
 /**
  * Replaces the recipe of one dinner the signed-in user hasn't made yet, keeping
- * its id, place, and nights. Pass amounts already scaled for those nights.
+ * its id, place, and nights. Pass amounts already scaled for those nights, and
+ * the cookbook recipe it comes from, if any.
  */
-export async function replacePlannedMeal(id: string, meal: Meal & Partial<MealTags>) {
+export async function replacePlannedMeal(
+  id: string,
+  meal: Meal & Partial<MealTags> & { recipeId?: string | null },
+) {
   await requireUser();
   if (!z.guid().safeParse(id).success) return { ok: false };
   const supabase = await createClient();
@@ -776,6 +797,7 @@ export async function replacePlannedMeal(id: string, meal: Meal & Partial<MealTa
       steps: meal.steps,
       cuisine: meal.cuisine ?? null,
       main_protein: meal.mainProtein ?? null,
+      recipe_id: meal.recipeId ?? null,
     })
     .eq("id", id)
     .is("cooked_at", null)
@@ -801,5 +823,243 @@ export async function saveKrogerStore(store: KrogerStore) {
     })
     .eq("id", user.sub);
   if (error) console.error("saveKrogerStore failed:", error.message);
+  return { ok: !error };
+}
+
+// ---------------------------------------------------------------------------
+// Cookbook
+// ---------------------------------------------------------------------------
+
+const RECIPE_COLUMNS =
+  "id, title, summary, total_minutes, servings, ingredients, steps, cuisine, main_protein, source, source_url, queued_for, rotate, created_at, planned_meals (cooked_at, meal_plans (week_start))";
+
+type RecipeRow = {
+  id: string;
+  title: string;
+  summary: string;
+  total_minutes: number;
+  servings: number;
+  ingredients: unknown;
+  steps: unknown;
+  cuisine: string | null;
+  main_protein: string | null;
+  source: string;
+  source_url: string | null;
+  queued_for: string | null;
+  rotate: boolean;
+  created_at: string;
+  planned_meals: { cooked_at: string | null; meal_plans: { week_start: string } | null }[];
+};
+
+function toRecipe(row: RecipeRow): Recipe {
+  const weeks = row.planned_meals.flatMap((meal) => meal.meal_plans?.week_start ?? []).toSorted();
+  return {
+    id: row.id,
+    title: row.title,
+    summary: row.summary,
+    totalMinutes: row.total_minutes,
+    servings: row.servings,
+    // JSON columns: checked against mealSchema before they're saved.
+    ingredients: savedIngredientsSchema.parse(row.ingredients),
+    steps: row.steps as string[],
+    cuisine: row.cuisine,
+    mainProtein: isProtein(row.main_protein) ? row.main_protein : null,
+    source: (RECIPE_SOURCES as readonly string[]).includes(row.source)
+      ? (row.source as RecipeSource)
+      : "plan",
+    sourceUrl: row.source_url,
+    queuedFor: row.queued_for,
+    rotate: row.rotate,
+    createdAt: row.created_at,
+    lastPlanned: weeks.at(-1) ?? null,
+    timesCooked: row.planned_meals.filter((meal) => meal.cooked_at !== null).length,
+  };
+}
+
+/** The signed-in user's saved recipes, newest first, with when each was last planned. */
+export const getRecipes = cache(async (): Promise<Recipe[]> => {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("recipes")
+    .select(RECIPE_COLUMNS)
+    .eq("user_id", user.sub)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data.map(toRecipe);
+});
+
+/** One of the signed-in user's recipes, or null if there's no such recipe or it isn't theirs. */
+export const getRecipe = cache(async (id: string): Promise<Recipe | null> => {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return null;
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("recipes")
+    .select(RECIPE_COLUMNS)
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? toRecipe(data) : null;
+});
+
+export type RecipeDraft = Meal &
+  Partial<MealTags> & { source: RecipeSource; sourceUrl?: string | null };
+
+/**
+ * Adds a recipe to the signed-in user's cookbook. One recipe per title, so
+ * "duplicate" means they already have one by that name.
+ */
+export async function saveRecipe(recipe: RecipeDraft) {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("recipes")
+    .insert({
+      user_id: user.sub,
+      title: recipe.title,
+      summary: recipe.summary,
+      total_minutes: recipe.totalMinutes,
+      servings: recipe.servings,
+      ingredients: recipe.ingredients,
+      steps: recipe.steps,
+      cuisine: recipe.cuisine ?? null,
+      main_protein: recipe.mainProtein ?? null,
+      source: recipe.source,
+      source_url: recipe.sourceUrl ?? null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return { ok: false, reason: "duplicate" as const };
+    console.error("saveRecipe failed:", error.message);
+    return { ok: false, reason: null };
+  }
+  return { ok: true, id: data.id };
+}
+
+/**
+ * Keeps one of the signed-in user's planned dinners in their cookbook, with
+ * amounts for a single night, and links the dinner to it. A dinner already in
+ * the cookbook by title links to that recipe instead.
+ */
+export async function saveMealToCookbook(mealId: string) {
+  const user = await requireUser();
+  const meal = await getPlannedMeal(mealId);
+  if (!meal) return { ok: false };
+  const supabase = await createClient();
+
+  let recipeId = meal.recipeId;
+  if (!recipeId) {
+    const saved = await saveRecipe({ ...perDinner(meal, meal.nights), source: "plan" });
+    if (saved.ok) {
+      recipeId = saved.id!;
+    } else if (saved.reason === "duplicate") {
+      const { data } = await supabase
+        .from("recipes")
+        .select("id")
+        .eq("user_id", user.sub)
+        .eq("title", meal.title)
+        .maybeSingle();
+      recipeId = data?.id ?? null;
+    }
+  }
+  if (!recipeId) return { ok: false };
+
+  const { error } = await supabase
+    .from("planned_meals")
+    .update({ recipe_id: recipeId })
+    .eq("id", meal.id);
+  if (error) console.error("saveMealToCookbook link failed:", error.message);
+  return { ok: true, id: recipeId };
+}
+
+/** Removes a recipe from the signed-in user's cookbook. Dinners planned from it stay. */
+export async function deleteRecipe(id: string) {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return { ok: false };
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("recipes")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .select("id");
+  if (error) console.error("deleteRecipe failed:", error.message);
+  return { ok: !error && Boolean(data?.length) };
+}
+
+/** Changes when one of the signed-in user's recipes is planned: a week asked for, or whether it comes back on its own. */
+export async function updateRecipe(
+  id: string,
+  changes: { queuedFor?: string | null; rotate?: boolean },
+) {
+  const user = await requireUser();
+  if (!z.guid().safeParse(id).success) return { ok: false };
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("recipes")
+    .update({
+      ...(changes.queuedFor !== undefined && { queued_for: changes.queuedFor }),
+      ...(changes.rotate !== undefined && { rotate: changes.rotate }),
+    })
+    .eq("id", id)
+    .eq("user_id", user.sub)
+    .select("id");
+  if (error) console.error("updateRecipe failed:", error.message);
+  return { ok: !error && Boolean(data?.length) };
+}
+
+/**
+ * Adds a dinner to the end of one of the signed-in user's plans. "full" means
+ * the week already has as many dinners as it can hold.
+ */
+export async function addPlannedMeal(
+  planId: string,
+  meal: DraftMeal & Partial<MealTags> & { recipeId?: string | null },
+) {
+  await requireUser();
+  const plan = await getMealPlanById(planId);
+  if (!plan) return { ok: false, reason: null };
+  if (plan.meals.length >= MAX_MEALS_PER_WEEK) return { ok: false, reason: "full" as const };
+  const supabase = await createClient();
+
+  // RLS limits this to the user's own plans and recipes.
+  const { error } = await supabase.from("planned_meals").insert({
+    meal_plan_id: plan.id,
+    position: plan.meals.length,
+    title: meal.title,
+    summary: meal.summary,
+    total_minutes: meal.totalMinutes,
+    servings: meal.servings,
+    ingredients: meal.ingredients,
+    steps: meal.steps,
+    nights: meal.nights,
+    cuisine: meal.cuisine ?? null,
+    main_protein: meal.mainProtein ?? null,
+    recipe_id: meal.recipeId ?? null,
+  });
+  if (error) console.error("addPlannedMeal failed:", error.message);
+  return { ok: !error, reason: null };
+}
+
+/** Saves how much of a week the signed-in user's recipes fill on their own. */
+export async function saveCookbookMix(mix: CookbookMix) {
+  const user = await requireUser();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ cookbook_mix: mix })
+    .eq("id", user.sub);
+  if (error) console.error("saveCookbookMix failed:", error.message);
   return { ok: !error };
 }

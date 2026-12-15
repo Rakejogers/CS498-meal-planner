@@ -1,4 +1,4 @@
-import { Clock, ShoppingBasket } from "lucide-react";
+import { BookOpen, Clock, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { CookedMealButton } from "@/components/cooked-meal-button";
 import { MealNumber } from "@/components/meal-number";
@@ -12,6 +12,9 @@ import { SwapMealButton } from "./swap-meal-button";
 
 const GRID = "mt-8 grid gap-5 md:grid-cols-2";
 
+/** A saved recipe the swap dialog can put in a dinner's place. */
+export type CookbookPick = { id: string; title: string; totalMinutes: number };
+
 // Cards arrive one after another rather than all at once.
 const stagger = (index: number) => ({ animationDelay: `${index * 70}ms` });
 
@@ -19,12 +22,15 @@ export function Dinners({
   meals,
   ratings,
   readOnly = false,
+  cookbook = [],
 }: {
   meals: MealPlan["meals"];
   /** Ratings by dinner title. */
   ratings: Partial<Record<string, Rating>>;
   /** A past week: dinners can be rated, but not swapped or marked made. */
   readOnly?: boolean;
+  /** Saved recipes the swap dialog offers. */
+  cookbook?: CookbookPick[];
 }) {
   return (
     <ul aria-label="Dinners" className={GRID}>
@@ -52,10 +58,18 @@ export function Dinners({
                 </Link>
               </h2>
               <p className="mt-2 text-[15px] leading-relaxed text-foreground/75">{meal.summary}</p>
-              {meal.nights > 1 && (
-                <Badge tone="plum" className="mt-3 self-start">
-                  Cook once, eat {meal.nights} dinners
-                </Badge>
+              {(meal.nights > 1 || meal.recipeId) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {meal.recipeId && (
+                    <Badge tone="sage">
+                      <BookOpen aria-hidden />
+                      From your recipes
+                    </Badge>
+                  )}
+                  {meal.nights > 1 && (
+                    <Badge tone="plum">Cook once, eat {meal.nights} dinners</Badge>
+                  )}
+                </div>
               )}
             </div>
             {/* Tall enough for the buttons, so a made dinner's footer lines up with the rest. */}
@@ -74,7 +88,9 @@ export function Dinners({
                     rating={ratings[meal.title] ?? null}
                   />
                 ) : (
-                  !readOnly && <SwapMealButton mealId={meal.id} mealTitle={meal.title} />
+                  !readOnly && (
+                    <SwapMealButton mealId={meal.id} mealTitle={meal.title} cookbook={cookbook} />
+                  )
                 )}
                 {(!readOnly || meal.cookedAt !== null) && (
                   <CookedMealButton id={meal.id} cooked={meal.cookedAt !== null} />
