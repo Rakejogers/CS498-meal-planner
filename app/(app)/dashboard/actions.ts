@@ -10,16 +10,20 @@ import {
   getPlannedMeal,
   getProfile,
   getRecentMeals,
+  getRecipe,
+  getRecipes,
   getWeekPlan,
   recordMealSwap,
   replacePlannedMeal,
   saveMealPlan,
+  updateRecipe,
 } from "@/lib/data";
+import { pickSavedRecipes, recipeAsDinner, unsafeRecipes } from "@/lib/cookbook";
 import { swapReasonSchema } from "@/lib/meal-feedback";
 import { cookingNights, mealsForWeek, scaleMealQuantities } from "@/lib/meal-prep";
-import { isPlannableWeek, localDate } from "@/lib/meal-plan";
+import { currentWeekStart, isPlannableWeek, localDate } from "@/lib/meal-plan";
 import { PROTEINS, usedUpProteins, type Protein } from "@/lib/meal-variety";
-import { pantryForPlanning, remainingPantry } from "@/lib/pantry";
+import { availablePantryNames, pantryForPlanning, remainingPantry } from "@/lib/pantry";
 
 export type PlanFormState = {
   error?: string;
@@ -28,6 +32,7 @@ export type PlanFormState = {
 const PLAN_FAILED = "We couldn't plan your dinners. Please try again.";
 
 const swapFormSchema = z.object({ mealId: z.guid(), reason: swapReasonSchema });
+const swapInFormSchema = z.object({ mealId: z.guid(), recipeId: z.guid() });
 
 /**
  * Plans the dinners for the week the form names (this week or next) for the
@@ -50,17 +55,35 @@ export async function generatePlan(weekStart: string): Promise<PlanFormState> {
   const today = localDate(new Date());
   if (!isPlannableWeek(weekStart, today)) return { error: PLAN_FAILED };
 
-  const [{ householdSize, mealsPerWeek, cookingDays }, preferences, pantryItems, recent, feedback] =
-    await Promise.all([
-      getProfile(),
-      getFoodPreferences(),
-      getPantryItems(),
-      getRecentMeals(today),
-      getMealFeedback(),
-    ]);
+  const [
+    { householdSize, mealsPerWeek, cookingDays, cookbookMix },
+    preferences,
+    pantryItems,
+    recent,
+    feedback,
+    recipes,
+  ] = await Promise.all([
+    getProfile(),
+    getFoodPreferences(),
+    getPantryItems(),
+    getRecentMeals(today),
+    getMealFeedback(),
+    getRecipes(),
+  ]);
   const pantry = pantryForPlanning(pantryItems);
 
   const nights = cookingNights(mealsPerWeek, cookingDays);
+  // Recipes they asked for in this week, then ones the cookbook brings back.
+  const saved = pickSavedRecipes(recipes, {
+    weekStart,
+    thisWeek: currentWeekStart(today),
+    slots: nights.length,
+    mix: cookbookMix,
+    recentTitles: recent.titles,
+    disliked: feedback.disliked,
+    preferences,
+    pantry: new Set(availablePantryNames(pantryItems)),
+  });
   const plan = await planWeek({
     dinners: nights.length,
     nights,
@@ -72,6 +95,7 @@ export async function generatePlan(weekStart: string): Promise<PlanFormState> {
     avoid: recent.titles,
     recentCuisines: recent.cuisines,
     feedback,
+    saved: saved.map((recipe) => recipeAsDinner(recipe, householdSize)),
   });
   if (!plan.ok) return { error: PLAN_FAILED };
 
@@ -159,10 +183,70 @@ export async function swapMeal(
   );
   if (!ok) return { error: PLAN_FAILED };
   // The new dinner is in either way; a missed log only means less to learn from.
-  await recordMealSwap(swapped.title, reason);
+  await Promise.all([
+    recordMealSwap(swapped.title, reason),
+    releaseRecipe(swapped.recipeId, meal.weekStart),
+  ]);
 
+  revalidateSwap(swapped.id);
+  return {};
+}
+
+/**
+ * A saved recipe swapped out of a week it was asked for stops being asked
+ * for, so planning that week again doesn't bring it straight back.
+ */
+async function releaseRecipe(recipeId: string | null, weekStart: string) {
+  if (!recipeId) return;
+  const recipe = await getRecipe(recipeId);
+  if (recipe?.queuedFor === weekStart) await updateRecipe(recipe.id, { queuedFor: null });
+}
+
+function revalidateSwap(mealId: string) {
   revalidatePath("/dashboard");
   revalidatePath("/groceries");
-  revalidatePath(`/meals/${swapped.id}`);
+  revalidatePath("/recipes");
+  revalidatePath(`/meals/${mealId}`);
+}
+
+const SWAP_IN_FAILED = "We couldn't swap in that recipe. Please try again.";
+
+/**
+ * Puts one of the signed-in user's saved recipes in place of a dinner they
+ * haven't made yet in this week's or next week's plan, scaled for their
+ * household and the nights that dinner covers.
+ */
+export async function swapInRecipe(
+  _previousState: PlanFormState,
+  formData: FormData,
+): Promise<PlanFormState> {
+  const input = swapInFormSchema.safeParse({
+    mealId: formData.get("mealId"),
+    recipeId: formData.get("recipeId"),
+  });
+  if (!input.success) return { error: SWAP_IN_FAILED };
+
+  const today = localDate(new Date());
+  const [meal, recipe, { householdSize }, preferences] = await Promise.all([
+    getPlannedMeal(input.data.mealId),
+    getRecipe(input.data.recipeId),
+    getProfile(),
+    getFoodPreferences(),
+  ]);
+  if (!meal || !recipe || meal.cookedAt || !isPlannableWeek(meal.weekStart, today)) {
+    return { error: SWAP_IN_FAILED };
+  }
+  const blocked = unsafeRecipes([recipe], preferences).get(recipe);
+  if (blocked) return { error: `${recipe.title} uses ${blocked}, which you can't eat.` };
+
+  const { ok } = await replacePlannedMeal(
+    meal.id,
+    scaleMealQuantities(recipeAsDinner(recipe, householdSize), meal.nights),
+  );
+  if (!ok) return { error: SWAP_IN_FAILED };
+  if (meal.recipeId !== recipe.id) await releaseRecipe(meal.recipeId, meal.weekStart);
+
+  revalidateSwap(meal.id);
+  revalidatePath(`/recipes/${recipe.id}`);
   return {};
 }

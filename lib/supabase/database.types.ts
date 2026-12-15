@@ -115,14 +115,14 @@ isOneToOne: false
                   ]
                 },"planned_meals": {
                   Row: {
-                    "cooked_at": string | null,"created_at": string,"cuisine": string | null,"id": string,"ingredients": NonNullable<Json>,"main_protein": string | null,"meal_plan_id": string,"nights": number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
+                    "cooked_at": string | null,"created_at": string,"cuisine": string | null,"id": string,"ingredients": NonNullable<Json>,"main_protein": string | null,"meal_plan_id": string,"nights": number,"position": number,"recipe_id": string | null,"servings": number,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients": NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id": string,"nights"?: number,"position": number,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients": NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id": string,"nights"?: number,"position": number,"recipe_id"?: string | null,"servings": number,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string
                   }
                   Update: {
-                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients"?: NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
+                    "cooked_at"?: string | null,"created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients"?: NonNullable<Json>,"main_protein"?: string | null,"meal_plan_id"?: string,"nights"?: number,"position"?: number,"recipe_id"?: string | null,"servings"?: number,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -131,18 +131,38 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "meal_plans"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "planned_meals_recipe_id_fkey"
+      columns: ["recipe_id"]
+isOneToOne: false
+      referencedRelation: "recipes"
+      referencedColumns: ["id"]
     }
                   ]
                 },"profiles": {
                   Row: {
-                    "cooking_days": number,"created_at": string,"display_name": string | null,"household_size": number,"id": string,"kroger_location_id": string | null,"kroger_store_address": string | null,"kroger_store_name": string | null,"meals_per_week": number,"onboarded_at": string | null,"updated_at": string
+                    "cookbook_mix": string,"cooking_days": number,"created_at": string,"display_name": string | null,"household_size": number,"id": string,"kroger_location_id": string | null,"kroger_store_address": string | null,"kroger_store_name": string | null,"meals_per_week": number,"onboarded_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cooking_days"?: number,"created_at"?: string,"display_name"?: string | null,"household_size"?: number,"id": string,"kroger_location_id"?: string | null,"kroger_store_address"?: string | null,"kroger_store_name"?: string | null,"meals_per_week"?: number,"onboarded_at"?: string | null,"updated_at"?: string
+                    "cookbook_mix"?: string,"cooking_days"?: number,"created_at"?: string,"display_name"?: string | null,"household_size"?: number,"id": string,"kroger_location_id"?: string | null,"kroger_store_address"?: string | null,"kroger_store_name"?: string | null,"meals_per_week"?: number,"onboarded_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "cooking_days"?: number,"created_at"?: string,"display_name"?: string | null,"household_size"?: number,"id"?: string,"kroger_location_id"?: string | null,"kroger_store_address"?: string | null,"kroger_store_name"?: string | null,"meals_per_week"?: number,"onboarded_at"?: string | null,"updated_at"?: string
+                    "cookbook_mix"?: string,"cooking_days"?: number,"created_at"?: string,"display_name"?: string | null,"household_size"?: number,"id"?: string,"kroger_location_id"?: string | null,"kroger_store_address"?: string | null,"kroger_store_name"?: string | null,"meals_per_week"?: number,"onboarded_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"recipes": {
+                  Row: {
+                    "created_at": string,"cuisine": string | null,"id": string,"ingredients": NonNullable<Json>,"main_protein": string | null,"queued_for": string | null,"rotate": boolean,"servings": number,"source": string,"source_url": string | null,"steps": NonNullable<Json>,"summary": string,"title": string,"total_minutes": number,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients": NonNullable<Json>,"main_protein"?: string | null,"queued_for"?: string | null,"rotate"?: boolean,"servings": number,"source"?: string,"source_url"?: string | null,"steps": NonNullable<Json>,"summary"?: string,"title": string,"total_minutes": number,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"cuisine"?: string | null,"id"?: string,"ingredients"?: NonNullable<Json>,"main_protein"?: string | null,"queued_for"?: string | null,"rotate"?: boolean,"servings"?: number,"source"?: string,"source_url"?: string | null,"steps"?: NonNullable<Json>,"summary"?: string,"title"?: string,"total_minutes"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     

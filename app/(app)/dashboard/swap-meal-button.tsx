@@ -1,10 +1,21 @@
 "use client";
 
-import { Ban, Copy, Loader2, Meh, RefreshCw, Timer, type LucideIcon } from "lucide-react";
-import { useActionState, useId, useRef } from "react";
+import {
+  Ban,
+  BookOpen,
+  Clock,
+  Copy,
+  Loader2,
+  Meh,
+  RefreshCw,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
+import { useActionState, useId, useRef, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { SWAP_REASONS, type SwapReason } from "@/lib/meal-feedback";
-import { swapMeal, type PlanFormState } from "./actions";
+import { swapInRecipe, swapMeal, type PlanFormState } from "./actions";
+import type { CookbookPick } from "./dinner-cards";
 
 const REASON_ICONS: Record<SwapReason, LucideIcon> = {
   "not-in-mood": Meh,
@@ -15,11 +26,27 @@ const REASON_ICONS: Record<SwapReason, LucideIcon> = {
 
 /**
  * Swaps a dinner for another one, after asking why in a dialog so the new
- * dinner fixes what was wrong and later plans learn from it. Put it in a
- * wrapping flex row: an error takes a line of its own below the buttons.
+ * dinner fixes what was wrong and later plans learn from it. The dialog also
+ * offers saved recipes to cook instead. Put it in a wrapping flex row: an
+ * error takes a line of its own below the buttons.
  */
-export function SwapMealButton({ mealId, mealTitle }: { mealId: string; mealTitle: string }) {
-  const [state, formAction, pending] = useActionState<PlanFormState, FormData>(swapMeal, {});
+export function SwapMealButton({
+  mealId,
+  mealTitle,
+  cookbook = [],
+}: {
+  mealId: string;
+  mealTitle: string;
+  /** Saved recipes to offer in its place. */
+  cookbook?: CookbookPick[];
+}) {
+  const [swapState, swapAction, swapping] = useActionState<PlanFormState, FormData>(swapMeal, {});
+  const [pickState, pickAction, picking] = useActionState<PlanFormState, FormData>(
+    swapInRecipe,
+    {},
+  );
+  const pending = swapping || picking;
+  const error = swapState.error ?? pickState.error;
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
 
@@ -51,7 +78,7 @@ export function SwapMealButton({ mealId, mealTitle }: { mealId: string; mealTitl
         <form
           action={(formData) => {
             dialog.current?.close();
-            formAction(formData);
+            swapAction(formData);
           }}
           className="p-6"
         >
@@ -81,22 +108,63 @@ export function SwapMealButton({ mealId, mealTitle }: { mealId: string; mealTitl
               );
             })}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            className="mt-3 w-full text-muted-foreground"
-            onClick={() => dialog.current?.close()}
-          >
-            Keep this dinner
-          </Button>
+          {cookbook.length === 0 && <KeepButton dialog={dialog} />}
         </form>
+
+        {cookbook.length > 0 && (
+          <form
+            action={(formData) => {
+              dialog.current?.close();
+              pickAction(formData);
+            }}
+            className="border-t px-6 pt-5 pb-6"
+          >
+            <input type="hidden" name="mealId" value={mealId} />
+            <h3 className="flex items-center gap-2 text-sm font-medium">
+              <BookOpen aria-hidden className="size-4 text-sage-ink" />
+              Or cook one of your recipes
+            </h3>
+            <div className="mt-3 grid gap-2">
+              {cookbook.map((recipe) => (
+                <Button
+                  key={recipe.id}
+                  type="submit"
+                  name="recipeId"
+                  value={recipe.id}
+                  variant="secondary"
+                  className="h-auto min-h-11 justify-between py-2 text-left whitespace-normal"
+                >
+                  <span className="wrap-anywhere">{recipe.title}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
+                    <Clock aria-hidden className="size-3.5" />
+                    {recipe.totalMinutes} min
+                  </span>
+                </Button>
+              ))}
+            </div>
+            <KeepButton dialog={dialog} />
+          </form>
+        )}
       </dialog>
 
-      {state.error && !pending && (
+      {error && !pending && (
         <p role="alert" className="order-last basis-full text-right text-sm text-tomato-ink">
-          {state.error}
+          {error}
         </p>
       )}
     </>
+  );
+}
+
+function KeepButton({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="mt-3 w-full text-muted-foreground"
+      onClick={() => dialog.current?.close()}
+    >
+      Keep this dinner
+    </Button>
   );
 }

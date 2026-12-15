@@ -3,9 +3,11 @@
 import { Camera, Check, ListChecks, Loader2, MessageSquareText, Sparkles, X } from "lucide-react";
 import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { readKitchenPhotos, readKitchenText, type KitchenRead } from "@/app/(app)/pantry/actions";
+import { OptionCard } from "@/components/option-card";
 import { Button } from "@/components/ui/button";
 import { formatGroceryAmount } from "@/lib/groceries";
 import { KITCHEN_STAPLES, MAX_PHOTOS, type StockItem } from "@/lib/restock";
+import { shrinkPhoto } from "@/lib/photos";
 import { cn, sentenceCase } from "@/lib/utils";
 
 type Mode = "describe" | "staples";
@@ -251,69 +253,4 @@ export function KitchenCapture({
       {footer?.(draft.length)}
     </div>
   );
-}
-
-function OptionCard({
-  icon: Icon,
-  tile,
-  title,
-  hint,
-  pressed,
-  onClick,
-  disabled,
-}: {
-  icon: typeof Camera;
-  tile: string;
-  title: string;
-  hint: string;
-  pressed?: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={pressed}
-      className={cn(
-        "flex cursor-pointer items-center gap-3 rounded-2xl border bg-card p-3.5 text-left transition-all outline-none hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-4 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-60 sm:flex-col sm:items-start sm:p-4",
-        pressed && "border-primary bg-accent/50",
-      )}
-    >
-      <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-xl", tile)}>
-        <Icon className="size-5" />
-      </span>
-      <span>
-        <span className="block font-medium">{title}</span>
-        <span className="block text-sm text-muted-foreground">{hint}</span>
-      </span>
-    </button>
-  );
-}
-
-/** Long edge the model reads photos at; bigger only costs upload time. */
-const PHOTO_EDGE = 1568;
-
-/**
- * A phone photo scaled down to the size the model reads and re-encoded as
- * JPEG, so uploads stay small. Falls back to the original file when the
- * browser can't decode it.
- */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, PHOTO_EDGE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.85),
-    );
-    return blob ?? file;
-  } catch {
-    return file;
-  }
 }
