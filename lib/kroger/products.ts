@@ -3,7 +3,7 @@ import { z } from "zod";
 import { krogerGet } from "./client";
 
 // Kroger product search at one store (the Products API). Prices and stock are
-// per store, so a location ID is required. Grocery matching will build on this.
+// per store, so a location ID is required. Grocery matching builds on this.
 
 export type KrogerProduct = {
   productId: string;
@@ -18,6 +18,8 @@ export type KrogerProduct = {
   /** Sale price in dollars, when there is one. */
   promoPrice: number | null;
   imageUrl: string | null;
+  /** A 500px photo: big enough for a model to read the label. */
+  largeImageUrl: string | null;
   inStock: boolean;
 };
 
@@ -62,6 +64,7 @@ function toProduct(product: Product): KrogerProduct {
     // Kroger sends 0 when there's no sale.
     promoPrice: promo && promo > 0 ? promo : null,
     imageUrl: image?.sizes.find((size) => size.size === "medium")?.url ?? null,
+    largeImageUrl: image?.sizes.find((size) => size.size === "large")?.url ?? null,
     inStock: item?.inventory?.stockLevel !== "TEMPORARILY_OUT_OF_STOCK",
   };
 }

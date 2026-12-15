@@ -6,6 +6,9 @@ export type MatchedProduct = {
   size: string | null;
   price: number | null;
   promoPrice: number | null;
+  /** Kroger's product photo, when it has one. */
+  imageUrl: string | null;
+  inStock: boolean;
 };
 
 export type GroceryProductMatch = {

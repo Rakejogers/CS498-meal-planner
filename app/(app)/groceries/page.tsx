@@ -26,7 +26,7 @@ import {
   PLAN_TIME_ZONE,
 } from "@/lib/meal-plan";
 import { cn } from "@/lib/utils";
-import { weekShopping } from "@/lib/shopping";
+import { amountToBuy, weekShopping } from "@/lib/shopping";
 import { GroceryList } from "./grocery-list";
 
 export const metadata: Metadata = { title: "Groceries" };
@@ -66,7 +66,12 @@ export default async function GroceriesPage({ searchParams }: PageProps<"/grocer
   const matches =
     plan && krogerStore && isKrogerConfigured()
       ? matchGroceries(
-          items.map((item) => item.name),
+          // What's left to buy and the dinners it's for, so the pick fits the recipes.
+          items.map((item) => ({
+            name: item.name,
+            needed: amountToBuy(item),
+            dishes: item.meals.map((position) => plan.meals[position]?.title).filter(Boolean),
+          })),
           krogerStore.locationId,
         ).catch((error: unknown) => {
           console.error(
@@ -78,8 +83,12 @@ export default async function GroceriesPage({ searchParams }: PageProps<"/grocer
       : null;
 
   return (
-    <div className="animate-fade-up">
-      <h1 className="font-display text-4xl font-medium sm:text-5xl">Your grocery list</h1>
+    // Each block fades in on its own: a transform on a wrapper would pin the
+    // phone's fixed cart bar to the wrapper instead of the screen.
+    <div>
+      <h1 className="animate-fade-up font-display text-4xl font-medium sm:text-5xl">
+        Your grocery list
+      </h1>
       {plan && (
         <WeekSwitch
           shown={plan.weekStart}
@@ -90,7 +99,7 @@ export default async function GroceriesPage({ searchParams }: PageProps<"/grocer
       )}
       {plan ? (
         <>
-          <p className="mt-3 max-w-xl text-lg text-muted-foreground">
+          <p className="mt-3 max-w-xl animate-fade-up text-lg text-muted-foreground">
             {dinners > cooks.length
               ? `Everything for your ${dinners} dinners, from ${cooks.length} ${cooks.length === 1 ? "cook" : "cooks"}, the week of ${formatWeekOf(plan.weekStart)}.`
               : `Everything for your ${plan.meals.length} ${plan.meals.length === 1 ? "dinner" : "dinners"} the week of ${formatWeekOf(plan.weekStart)}.`}
@@ -102,21 +111,28 @@ export default async function GroceriesPage({ searchParams }: PageProps<"/grocer
               key={pendingTrip.id}
               trip={pendingTrip}
               today={today}
-              className="mt-8"
+              className="mt-8 animate-fade-up"
             />
           )}
           <GroceryList
             key={plan.id}
             planId={plan.id}
-            storeTrip={pendingTrip ? null : { stockedOn: stockedOn && `on ${stockedOn}` }}
+            storeTrip={{ stockedOn: stockedOn && `on ${stockedOn}`, canRecord: !pendingTrip }}
             meals={plan.meals.map((meal) => meal.title)}
             items={items}
             matches={matches}
-            krogerConnected={connected}
+            kroger={
+              isKrogerConfigured()
+                ? {
+                    connected,
+                    store: krogerStore && `${krogerStore.name} · ${krogerStore.address}`,
+                  }
+                : null
+            }
           />
         </>
       ) : (
-        <Card className="mt-9 flex max-w-3xl flex-col items-start gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
+        <Card className="mt-9 flex max-w-3xl animate-fade-up flex-col items-start gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
           <div className="flex size-16 shrink-0 items-center justify-center rounded-3xl bg-sage-soft text-sage-ink">
             <ShoppingBasket className="size-7" aria-hidden="true" />
           </div>
@@ -154,7 +170,7 @@ function WeekSwitch({
   return (
     <nav
       aria-label="Grocery list week"
-      className="mt-5 inline-flex rounded-full border bg-card p-1 shadow-xs"
+      className="mt-5 inline-flex animate-fade-up rounded-full border bg-card p-1 shadow-xs"
     >
       {[
         { week: thisWeek, label: "This week" },
