@@ -35,10 +35,10 @@ test("saved and imported recipes come back in the weeks they're asked for, throu
   await expect(saved.getByRole("heading", { name: first })).toBeVisible();
   await expect(saved.getByRole("heading", { name: second })).toBeVisible();
 
-  // Link imports are paused, but the other cookbook options are still available.
-  await expect(page.getByRole("button", { name: /Paste a link/ })).toHaveCount(0);
-  await expect(page.getByText(/Link imports are temporarily unavailable/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Snap a photo/ })).toBeEnabled();
+  const linkImport = page.getByRole("button", { name: /Paste a link/ });
+  await linkImport.click();
+  await expect(page.getByRole("textbox", { name: "Recipe link" })).toBeVisible();
+  await linkImport.click();
 
   // Bring in a recipe from pasted text, check it, and save it.
   await page.getByRole("button", { name: /Paste the recipe/ }).click();
