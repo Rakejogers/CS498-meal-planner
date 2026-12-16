@@ -4,7 +4,6 @@ import {
   Ban,
   Camera,
   Clock,
-  Link2,
   Loader2,
   MessageSquareText,
   ShoppingBasket,
@@ -21,7 +20,6 @@ import { formatGroceryAmount } from "@/lib/groceries";
 import { shrinkPhoto } from "@/lib/photos";
 import { cn, sentenceCase } from "@/lib/utils";
 import {
-  readRecipeLink,
   readRecipePhotosAction,
   readRecipeTextAction,
   saveImportedRecipe,
@@ -29,27 +27,24 @@ import {
   type SaveRecipeState,
 } from "./actions";
 
-type Mode = "link" | "photo" | "text";
+type Mode = "photo" | "text";
 
 const READING: Record<Mode, string> = {
-  link: "Reading the recipe on that page…",
   photo: "Reading your photo…",
   text: "Tidying up the recipe…",
 };
 
 /**
- * Brings in a recipe from a link, photos, or pasted text. What was read shows
- * as a recipe card to check before it's saved.
+ * Brings in a recipe from photos or pasted text. What was read shows as a
+ * recipe card to check before it's saved.
  */
 export function RecipeImport() {
   const [mode, setMode] = useState<Mode | null>(null);
-  const [link, setLink] = useState("");
   const [text, setText] = useState("");
   const [read, setRead] = useState<RecipeRead>({});
   const [reading, setReading] = useState<Mode | null>(null);
   const [, startTransition] = useTransition();
   const photoInput = useRef<HTMLInputElement>(null);
-  const linkId = useId();
   const textId = useId();
 
   const run = (kind: Mode, request: () => Promise<RecipeRead>) => {
@@ -84,7 +79,7 @@ export function RecipeImport() {
 
   return (
     <div className="space-y-5">
-      <div className="relative grid gap-3 sm:grid-cols-3">
+      <div className="relative grid gap-3 sm:grid-cols-2">
         <input
           ref={photoInput}
           type="file"
@@ -94,15 +89,6 @@ export function RecipeImport() {
           tabIndex={-1}
           aria-label="Photos of a recipe"
           onChange={(event) => onPhotos(event.target.files)}
-        />
-        <OptionCard
-          icon={Link2}
-          tile="bg-sage-soft text-sage-ink"
-          title="Paste a link"
-          hint="A recipe site or blog"
-          pressed={mode === "link"}
-          onClick={() => setMode(mode === "link" ? null : "link")}
-          disabled={reading !== null}
         />
         <OptionCard
           icon={Camera}
@@ -123,35 +109,9 @@ export function RecipeImport() {
         />
       </div>
 
-      {mode === "link" && (
-        <form
-          className="animate-fade-up space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (link.trim()) run("link", () => readRecipeLink(link));
-          }}
-        >
-          <label htmlFor={linkId} className="text-sm font-medium">
-            Recipe link
-          </label>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Input
-              id={linkId}
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-              placeholder="https://"
-              maxLength={2000}
-            />
-            <Button type="submit" variant="secondary" disabled={!link.trim() || reading !== null}>
-              {reading === "link" && <Loader2 className="animate-spin" />}
-              Get the recipe
-            </Button>
-          </div>
-        </form>
-      )}
+      <p className="text-sm text-muted-foreground">
+        Link imports are temporarily unavailable. You can still paste a recipe or add a photo.
+      </p>
 
       {mode === "text" && (
         <div className="animate-fade-up space-y-3">
