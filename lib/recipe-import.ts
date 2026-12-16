@@ -236,7 +236,7 @@ function ipv4Parts(address: string) {
     : null;
 }
 
-function isPrivateIpv4([a, b]: number[]) {
+function isPrivateIpv4([a, b, c]: number[]) {
   return (
     a === 0 || // "this network"
     a === 10 ||
@@ -245,7 +245,10 @@ function isPrivateIpv4([a, b]: number[]) {
     (a === 169 && b === 254) || // link-local, including cloud metadata
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0) || // IETF protocol assignments
+    (a === 192 && b === 0 && (c === 0 || c === 2)) || // protocol assignments and documentation
+    (a === 192 && b === 88 && c === 99) || // deprecated 6to4 relay
+    (a === 198 && b === 51 && c === 100) || // documentation
+    (a === 203 && b === 0 && c === 113) || // documentation
     (a === 198 && (b === 18 || b === 19)) || // benchmarking
     a >= 224 // multicast and reserved
   );
@@ -261,26 +264,15 @@ export function isPrivateAddress(address: string) {
   if (version === 4) return isPrivateIpv4(ipv4Parts(address)!);
   if (version !== 6) return true;
 
-  const ip = address.toLowerCase();
-  // IPv4 written inside IPv6, like ::ffff:127.0.0.1.
-  const embedded = /(?:^|:)(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  if (embedded) return isPrivateAddress(embedded[1]);
-  // ::ffff:7f00:1, the same address in hex.
-  const mapped = /^(?:0*:)*:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
-  if (mapped) {
-    const high = parseInt(mapped[1], 16);
-    const low = parseInt(mapped[2], 16);
-    return isPrivateIpv4([high >> 8, high & 255, low >> 8, low & 255]);
-  }
-  if (ip === "::" || ip === "::1") return true;
-  const [first, second] = ip.split(":").map((group) => parseInt(group || "0", 16));
+  // Only ordinary global-unicast IPv6. Exclude translation, scoped, special
+  // protocol, documentation, and tunneling ranges rather than unwrapping them.
+  const [first, second] = address.split(":").map((group) => parseInt(group || "0", 16));
   return (
-    (first & 0xfe00) === 0xfc00 || // unique local
-    (first & 0xffc0) === 0xfe80 || // link-local
-    (first & 0xff00) === 0xff00 || // multicast
-    (first === 0x2001 && (second === 0 || second === 0xdb8)) || // Teredo, documentation
-    first === 0x2002 || // 6to4, which can wrap a private IPv4 address
-    first === 0 // anything else starting with zeros
+    address.includes("%") ||
+    (first & 0xe000) !== 0x2000 ||
+    (first === 0x2001 && (second <= 0x1ff || second === 0xdb8)) ||
+    first === 0x2002 ||
+    (first === 0x3fff && second <= 0x0fff)
   );
 }
 

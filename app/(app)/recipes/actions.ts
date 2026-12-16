@@ -30,6 +30,8 @@ import {
   updateRecipe,
 } from "@/lib/data";
 import { isPlannableWeek, localDate } from "@/lib/meal-plan";
+import { fetchRecipePage } from "@/lib/recipe-fetch";
+import { checkRecipeUrl, describeRecipePage, findRecipeData, pageText } from "@/lib/recipe-import";
 
 function revalidateCookbook(id?: string) {
   revalidatePath("/recipes");
@@ -48,6 +50,10 @@ export type RecipeRead = {
 };
 
 const READ_FAILED = "We couldn't read that just now. Please try again.";
+const BAD_LINK =
+  "That doesn't look like a link to a web page. Copy it from your browser's address bar.";
+const PAGE_UNREADABLE =
+  "We couldn't open that page. Some sites don't let apps read them, so try pasting the recipe instead.";
 
 async function toDraft(
   recipe: ImportedRecipe,
@@ -64,10 +70,27 @@ async function toDraft(
   return { draft, blockedFood };
 }
 
-// Keep old clients from making outbound requests while link imports are paused.
-export async function readRecipeLink(): Promise<RecipeRead> {
+const linkSchema = z.string(BAD_LINK).trim().min(1, BAD_LINK).max(2000, BAD_LINK);
+
+/** The recipe on a web page: its recipe data when it has some, otherwise its text. */
+export async function readRecipeLink(link: string): Promise<RecipeRead> {
   await requireUser();
-  return { error: "Link imports are temporarily unavailable. Paste the recipe or add a photo." };
+  const parsed = linkSchema.safeParse(link);
+  if (!parsed.success || !checkRecipeUrl(parsed.data)) return { error: BAD_LINK };
+
+  const page = await fetchRecipePage(parsed.data);
+  if (!page.ok) return { error: page.reason === "blocked" ? BAD_LINK : PAGE_UNREADABLE };
+
+  const data = findRecipeData(page.html);
+  const read = await readRecipeText(data ? describeRecipePage(data) : pageText(page.html));
+  if (!read) return { error: READ_FAILED };
+  if (!read.recipe) {
+    return {
+      error:
+        "We couldn't find a recipe on that page. If it's a video, paste its caption or a screenshot instead.",
+    };
+  }
+  return toDraft(read.recipe, "link", page.url);
 }
 
 const textSchema = z
