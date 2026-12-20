@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { approvedCartItems } from "./approval";
-import { preferredProduct } from "./preferred";
+import { orderByFit } from "./preferred";
 
 const onList = new Set(["yellow onion", "chicken thighs"]);
 const matches = new Map([
@@ -58,17 +58,25 @@ describe("approvedCartItems", () => {
   });
 });
 
-describe("preferredProduct", () => {
-  it("skips an out-of-stock result when a later one is in stock", () => {
-    expect(
-      preferredProduct([
-        { upc: "out", inStock: false },
-        { upc: "in", inStock: true },
-      ])?.upc,
-    ).toBe("in");
+describe("orderByFit", () => {
+  const products = [
+    { upc: "first", inStock: true },
+    { upc: "out", inStock: false },
+    { upc: "smaller", inStock: true },
+  ];
+  const upcs = (order: ReturnType<typeof orderByFit<(typeof products)[number]>>) =>
+    [order.product, ...order.alternatives].map((product) => product?.upc);
+
+  it("keeps Kroger's order without the model, with out-of-stock results last", () => {
+    expect(upcs(orderByFit(products, null))).toEqual(["first", "smaller", "out"]);
+  });
+
+  it("puts the model's best fit first, but never an out-of-stock one over one in stock", () => {
+    expect(upcs(orderByFit(products, [0.2, 0.7, 0.1]))).toEqual(["first", "smaller", "out"]);
+    expect(upcs(orderByFit(products, [0.2, 0.1, 0.7]))).toEqual(["smaller", "first", "out"]);
   });
 
   it("keeps the first result when nothing is in stock", () => {
-    expect(preferredProduct([{ upc: "only", inStock: false }])?.upc).toBe("only");
+    expect(orderByFit([{ upc: "only", inStock: false }], null).product?.upc).toBe("only");
   });
 });

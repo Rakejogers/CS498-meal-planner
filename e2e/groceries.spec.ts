@@ -61,6 +61,8 @@ test("the grocery list leaves off what the pantry covers and buys only what it's
 
   await page.goto("/groceries");
   const kitchen = page.getByRole("region", { name: /Already in your kitchen/ });
+  // It's folded away until asked for.
+  await kitchen.getByRole("heading", { name: /Already in your kitchen/ }).click();
   await expect(kitchen.getByText("Rice")).toBeVisible();
   const pantryAisle = page.getByRole("list", { name: "Pantry" });
   await expect(pantryAisle.getByText("Rice")).toHaveCount(0);

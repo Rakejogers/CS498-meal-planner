@@ -42,6 +42,8 @@ npm run db:reset && npm run db:types && npm run test:db   # after any migration
 
 **Domain rules worth knowing:** food names are normalized (trim, lowercase, collapse spaces), and a food can be in only one list, with the stricter list winning (cannot eat > dislikes > likes). Household size is 1–12, matching a DB check constraint. Planned principle: AI suggests meals, while quantities and grocery math are pure, unit-tested functions in `lib/<area>.ts`, and model output is validated with zod. External services go in `lib/<service>/` starting with `import "server-only"`.
 
+**Grocery product matching:** `lib/kroger/match.ts` searches Kroger per ingredient, then `lib/ai/pick-products.ts` asks Jev (`typesafe-ai/jev-1.14.0`, a decision model, via `experimental_decide`) which product best fits the amount and dinners, using product photos only when the text answer is unsure. Each ranking starts as its search returns, results are cached in memory, and any failure, timeout, or `PLAN_GENERATOR=fake` falls back to Kroger's order (`orderByFit`). The model only ranks; the cart still checks every product server-side.
+
 **Meal variety and feedback:** `lib/meal-variety.ts` picks each dinner's cuisine and style in code (weighted by favorite cuisines, last week's cuisines, and adventurousness) and caps a protein at two dinners; the model only writes the recipe for each theme. `meal_ratings` and `meal_swaps` key on the dinner title, not a `planned_meals` row, because replanning a week deletes its rows. Loved dinners come back once they're out of the last three weeks.
 
 ## Testing notes
